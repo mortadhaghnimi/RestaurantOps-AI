@@ -12,6 +12,12 @@ RestaurantOps AI turns camera observations into structured operational signals: 
 
 Built by [Mortadha Ghnimi](https://mortadhaghnimi.github.io/).
 
+## Live dining dashboard
+
+![RestaurantOps AI — illustrative dining dashboard](RestaurantOps%20AI%20Live%20Dining%20Dashboard.png)
+
+*Illustrative, AI-generated product visualization of the dining-area monitoring workflow. Camera imagery, occupancy values, tracking overlays and live events are simulated for presentation; this is not a captured inference run. The implemented tracker uses anonymous IoU association, not DeepSORT. See the measured benchmarks below for actual performance.*
+
 ## Results at a glance
 
 | Measured result | Value |
@@ -28,6 +34,7 @@ Results are from the recorded local benchmark protocol and GitHub workflow runs,
 
 ## Contents
 
+- [Live dining dashboard](#live-dining-dashboard)
 - [What the system does](#what-the-system-does)
 - [Architecture](#architecture)
 - [Performance and evaluation](#performance-and-evaluation)
