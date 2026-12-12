@@ -1,6 +1,6 @@
 # RestaurantOps AI
 
-**Real-time restaurant operations intelligence with edge computer vision, measurable GPU performance, and a verified cloud delivery pipeline.**
+**Restaurant table monitoring with computer vision, a React dashboard, and edge-to-cloud analytics.**
 
 [![CI](https://github.com/mortadhaghnimi/RestaurantOps-AI/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mortadhaghnimi/RestaurantOps-AI/actions/workflows/ci.yml)
 [![Azure Deploy](https://github.com/mortadhaghnimi/RestaurantOps-AI/actions/workflows/azure-deploy.yml/badge.svg?branch=main)](https://github.com/mortadhaghnimi/RestaurantOps-AI/actions/workflows/azure-deploy.yml)
@@ -9,7 +9,9 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![NOTICE](https://img.shields.io/badge/Attribution-NOTICE-lightgrey.svg)](NOTICE)
 
-RestaurantOps AI turns camera observations into structured operational signals: table occupancy, zone activity, turnover events and cleaning candidates. It is an engineering prototype that connects real-time perception to a manager-facing dashboard and an authenticated cloud analytics API, without sending raw video to the cloud by default.
+I built RestaurantOps AI to explore how a restaurant can monitor table availability and turnover using a camera. The system detects people with YOLOv8n, associates their tracks with table zones, and sends occupancy events to a React dashboard and an authenticated cloud API.
+
+I kept video inference on the edge device instead of streaming raw footage to Azure. I also wanted to see how far I could push a 4 GB laptop GPU, so I benchmarked CPU and CUDA inference, tested multiple streams, and built a reproducible deployment pipeline.
 
 Built by [Mortadha Ghnimi](https://mortadhaghnimi.github.io/).
 
@@ -17,7 +19,7 @@ Built by [Mortadha Ghnimi](https://mortadhaghnimi.github.io/).
 
 ![RestaurantOps AI — illustrative dining dashboard](RestaurantOps%20AI%20Live%20Dining%20Dashboard.png)
 
-*Illustrative, AI-generated product visualization of the dining-area monitoring workflow. Camera imagery, occupancy values, tracking overlays and live events are simulated for presentation; this is not a captured inference run. The implemented tracker uses anonymous IoU association, not DeepSORT. See the measured benchmarks below for actual performance.*
+*AI-generated dashboard mockup, not a screenshot of a live inference run. The actual implementation uses an anonymous IoU tracker (rather than DeepSORT). Measured results are below.*
 
 ## Results at a glance
 
@@ -28,10 +30,10 @@ Built by [Mortadha Ghnimi](https://mortadhaghnimi.github.io/).
 | CPU baseline throughput | 31.5 FPS |
 | GPU vs CPU throughput | **1.69×** |
 | GPU FP16 soak test (3 minutes) | **8,886 frames / 0 errors** |
-| GitHub CI #5 | **36 passed, 1 skipped; 73% coverage** |
+| GitHub CI #11 (Python job) | **46 passed, 1 skipped; 72% coverage** |
 | Azure Deploy #2 | **Successful — intended revision, health and authenticated ingest verified** |
 
-Results are from the recorded local benchmark protocol and GitHub workflow runs, not claims about performance in a deployed restaurant. See [benchmark report](BENCHMARK_REPORT.md), [CI run](https://github.com/mortadhaghnimi/RestaurantOps-AI/actions/runs/48956020174) and [CD run](https://github.com/mortadhaghnimi/RestaurantOps-AI/actions/runs/48956495510).
+I measured inference performance locally, not in a deployed restaurant. See the [benchmark report](BENCHMARK_REPORT.md), [CI run](https://github.com/mortadhaghnimi/RestaurantOps-AI/actions/runs/49022792677) and [CD run](https://github.com/mortadhaghnimi/RestaurantOps-AI/actions/runs/48956495510).
 
 ## Contents
 
@@ -79,7 +81,7 @@ flowchart LR
     end
 ```
 
-The cloud image is intentionally slim: it does **not** host the GPU detector, continuous video or the entire local observability stack. Local Docker Compose and Kind deployments demonstrate the fuller system. See [architecture notes](ARCHITECTURE.md).
+I used a slim image on Azure to keep costs down. The GPU detector, video feed and full monitoring stack stay local. Docker Compose and Kind cover the larger local setup. See [architecture notes](ARCHITECTURE.md).
 
 ### Technology choices
 
@@ -105,7 +107,7 @@ Recorded using COCO-pretrained YOLOv8n at image size 416 on a laptop with NVIDIA
 | PyTorch | CPU FP32 | 31.5 | 29.7 ms |
 | ONNX via Ultralytics | FP32, CUDA requested* | 29.6 | 33.0 ms |
 
-*The ONNX execution provider was not independently verified as CUDA. Do not interpret this row as a validated ONNX GPU speedup. FP16 was slower than FP32 in this particular small-model benchmark.
+*I requested CUDA for ONNX but did not verify its execution provider, so I cannot claim an ONNX GPU speedup. FP16 was also slower than FP32 in this test.*
 
 <p align="center">
   <img src="benchmarks/results/charts/throughput_comparison.png" width="48%" alt="Recorded detector throughput comparison">
@@ -125,11 +127,11 @@ Real YOLO inference with **simulated sources**, one detector worker and bounded 
 
 <p align="center"><img src="benchmarks/results/charts/multistream_scalability.png" width="75%" alt="Recorded simulated multi-stream scalability benchmark"></p>
 
-The results expose a real engineering trade-off: throughput plateaus and drops increase beyond two streams on this 4 GB GPU. The practical low-drop operating range under this protocol is approximately one to two streams, not eight physical cameras.
+Adding streams did not improve aggregate throughput on my 4 GB GPU. Frame drops increased sharply at four and eight streams, so I would stick to one or two streams under this configuration.
 
-A separate 180-second FP16 soak processed **8,886 frames with zero recorded errors**, averaging 49.3 FPS. This is a short stability test, not 24/7 reliability certification.
+In a separate three-minute FP16 test, the pipeline processed **8,886 frames without errors**, averaging 49.3 FPS. I have not tested continuous 24/7 operation.
 
-The synthetic occupancy evaluation achieved precision/recall/F1 of 1.0 using controlled ground-truth inputs. It verifies event logic in that scenario; it is **not** detector accuracy, real-world tracking accuracy or an independently labeled restaurant evaluation.
+The synthetic occupancy test returned precision, recall and F1 of 1.0 on controlled inputs. That validates the event logic in the test, not the accuracy of YOLO or tracking in a real restaurant.
 
 Full methods, caveats and commands: [BENCHMARK_REPORT.md](BENCHMARK_REPORT.md).
 
@@ -143,9 +145,9 @@ The evaluation script checks applicable recorded throughput and latency metrics 
 
 ### Continuous integration
 
-[CI #5 — verified successful](https://github.com/mortadhaghnimi/RestaurantOps-AI/actions/runs/48956020174), December 12, 2026.
+[CI #11 — Python tests and lint](https://github.com/mortadhaghnimi/RestaurantOps-AI/actions/runs/49022792677), December 12, 2026.
 
-- Python unit/integration tests: **36 passed, 1 skipped**, 73% reported coverage.
+- Python unit/integration tests: **46 passed, 1 skipped**, 72% reported coverage.
 - Synthetic occupancy evaluation, CPU ground-truth benchmark and evaluation gate.
 - Ruff lint and React/TypeScript production build.
 - Full API and slim image Docker builds.
@@ -186,13 +188,13 @@ flowchart LR
 
 The workflow uses a federated managed identity rather than a long-lived Azure client secret, unique per-run image tags, main-restricted deployment environment, scoped job permissions and mandatory smoke tests. Deployment is manual only; a README push does not trigger Azure deployment. Required environment reviewers are not configured as a verified control.
 
-#### Engineering lesson: revision-aware deployment verification
+#### What went wrong in my first Azure deployment
 
-The first remote deployment failed during readiness verification because Azure's latest-ready-revision metadata could be null even when a revision was active. A successful health response alone could also come from the previous image.
+My first Azure deployment failed at the readiness check. Azure could return null for the latest-ready revision even when a revision was active. I also found that a successful health response could come from the previous image.
 
-The revised verifier ([scripts/azure_cd_revision.py](scripts/azure_cd_revision.py)) checks the intended image, active/provisioned revision metadata, a unique revision suffix, revision-specific health and production health before accepting authenticated ingest. Regression tests cover the revision verification logic.
+I updated the [revision verifier](scripts/azure_cd_revision.py) to check the image, active revision metadata, revision suffix and both health endpoints before testing authenticated ingest. I added regression tests for the cases that caused the original failure.
 
-The second run passed end to end. The conditional rollback path exists, and local Kubernetes and MLflow rollback demonstrations were executed; **successful automated Azure rollback verification has not been demonstrated**. See [workflow documentation](docs/github-cicd.md).
+The second run passed end to end. I tested rollback locally with Kubernetes and MLflow, but have not verified an automated rollback on Azure. See [workflow documentation](docs/github-cicd.md).
 
 ## Quick start
 
@@ -291,19 +293,19 @@ These design choices do not constitute a completed privacy compliance, penetrati
 
 ## Limitations and next steps
 
-This project is a validated engineering prototype, not a commercial production deployment.
+This is a working prototype. Here is what I still want to validate:
 
 - Real restaurant detection/tracking accuracy, ID-switch rate and labeled occupancy evaluation remain unmeasured.
 - Multi-stream stress uses simulated sources, not a physical camera installation.
 - TensorRT export was unsuccessful on the Windows laptop; Clipper and Colab benchmark workflows are prepared but additional performance results are not claimed.
 - Cloud API persistence, load testing, fault tolerance and long-running stability require further validation.
-- Automated cloud rollback confirmation remains outstanding. Production auth fail-closed checks, K8s secret workflow hardening, AGPL-3.0 licensing, and live Azure manager-login disable (`MANAGER_AUTH_ENABLED=false`) are in place.
+- Verify automated cloud rollback. The current Azure API has manager password login disabled (`MANAGER_AUTH_ENABLED=false`), with production credential checks and a separate JWT signing secret.
 
 ## License
 
 RestaurantOps AI is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). See [`NOTICE`](NOTICE) for copyright, source-availability expectations, and third-party attribution (including Ultralytics YOLO).
 
-Existing YOLOv8n benchmark artifacts remain valid evidence for the configuration that produced them; swapping detectors does not rewrite history.
+The benchmark results refer to the YOLOv8n configuration described above.
 
 ---
 
