@@ -1,6 +1,6 @@
 # Known limitations
 
-1. **Detector license:** Ultralytics YOLOv8 is AGPL-3.0; commercial shipping needs Enterprise licensing or a permissive replacement.
+1. **License:** The combined RestaurantOps AI project is AGPL-3.0 (see `LICENSE` / `NOTICE`). Network use and distribution require AGPL compliance, including source availability.
 2. **Cleaning / dirty tables:** Only `cleaning_candidate` (inferred). No visual “dirty table” classifier.
 3. **Service / wait times:** MVP measures seated dwell / turnover, not waiter response or order readiness.
 4. **Tracking:** Anonymous ByteTrack IDs; occlusions and re-entries can remint IDs.

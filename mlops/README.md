@@ -11,7 +11,7 @@
 
 1. **No auto-deploy of retrained weights** to production without a human-approved gate.
 2. Synthetic-demo metrics are labeled `mode=simulated` and must not be mixed with live accuracy claims.
-3. AGPL-licensed Ultralytics weights require a commercial license (or a model swap) before productization.
+3. The project is AGPL-3.0; network use and distribution require AGPL compliance (see root `LICENSE` / `NOTICE`).
 
 ## Suggested stages
 

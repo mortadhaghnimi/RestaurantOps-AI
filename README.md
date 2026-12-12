@@ -6,8 +6,8 @@
 [![Azure Deploy](https://github.com/mortadhaghnimi/RestaurantOps-AI/actions/workflows/azure-deploy.yml/badge.svg?branch=main)](https://github.com/mortadhaghnimi/RestaurantOps-AI/actions/workflows/azure-deploy.yml)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB)
 ![CUDA](https://img.shields.io/badge/CUDA-edge%20inference-76B900)
-[![License](https://img.shields.io/badge/project%20code-Apache--2.0-blue.svg)](LICENSE)
-[![YOLO notice](https://img.shields.io/badge/Detector-Ultralytics_AGPL--3.0-orange.svg)](NOTICE)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+[![NOTICE](https://img.shields.io/badge/Attribution-NOTICE-lightgrey.svg)](NOTICE)
 
 RestaurantOps AI turns camera observations into structured operational signals: table occupancy, zone activity, turnover events and cleaning candidates. It is an engineering prototype that connects real-time perception to a manager-facing dashboard and an authenticated cloud analytics API, without sending raw video to the cloud by default.
 
@@ -297,13 +297,11 @@ This project is a validated engineering prototype, not a commercial production d
 - Multi-stream stress uses simulated sources, not a physical camera installation.
 - TensorRT export was unsuccessful on the Windows laptop; Clipper and Colab benchmark workflows are prepared but additional performance results are not claimed.
 - Cloud API persistence, load testing, fault tolerance and long-running stability require further validation.
-- Automated cloud rollback confirmation remains outstanding. Production auth fail-closed checks, secret workflow hardening, and AGPL attribution docs are in-tree; live Azure manager-login disable awaits explicit apply approval.
+- Automated cloud rollback confirmation remains outstanding. Production auth fail-closed checks, K8s secret workflow hardening, AGPL-3.0 licensing, and live Azure manager-login disable (`MANAGER_AUTH_ENABLED=false`) are in place.
 
 ## License
 
-- **RestaurantOps code:** [Apache-2.0](LICENSE)
-- **Optional Ultralytics YOLO detector/weights:** [AGPL-3.0](NOTICE) (not relicensed). Network use or distribution of that component requires AGPL compliance, an Ultralytics Enterprise license, or a permissive detector swap behind `PersonDetector`.
-- Attribution and source-availability notes: [`NOTICE`](NOTICE)
+RestaurantOps AI is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). See [`NOTICE`](NOTICE) for copyright, source-availability expectations, and third-party attribution (including Ultralytics YOLO).
 
 Existing YOLOv8n benchmark artifacts remain valid evidence for the configuration that produced them; swapping detectors does not rewrite history.
 

@@ -8,10 +8,10 @@ version = "0.1.0"
 description = "Real-time restaurant operational intelligence with edge CV and MLOps"
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "Apache-2.0" }
+license = { text = "AGPL-3.0-only" }
 authors = [{ name = "RestaurantOps Contributors" }]
 keywords = ["computer-vision", "mlops", "restaurant", "yolo", "fastapi"]
-# Optional Ultralytics YOLO dependency is AGPL-3.0 — see NOTICE / LICENSE.
+# Combined project licensed AGPL-3.0 — see LICENSE and NOTICE.
 dependencies = [
   "fastapi>=0.115.0",
   "uvicorn[standard]>=0.32.0",

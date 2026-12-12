@@ -1,35 +1,35 @@
 RestaurantOps AI
 Copyright 2026 RestaurantOps Contributors
 
-This product is available under the Apache License, Version 2.0.
-See the LICENSE file for the full license text.
+This product is licensed under the GNU Affero General Public License
+v3.0 (AGPL-3.0). See the LICENSE file for the complete official license
+text.
+
+Source availability: as required by AGPL-3.0, corresponding source for
+network-accessible deployments of this software must be made available
+to users under the same license terms.
 
 ---------------------------------------------------------------------------
 Third-party attribution — Ultralytics YOLO (AGPL-3.0)
 ---------------------------------------------------------------------------
 
-RestaurantOps optionally uses Ultralytics YOLOv8 for on-device person detection
-(``ultralytics`` Python package and associated model weights such as
-``yolov8n.pt``).
+RestaurantOps optionally uses Ultralytics YOLOv8 for on-device person
+detection (``ultralytics`` Python package and associated model weights
+such as ``yolov8n.pt``).
 
-Ultralytics YOLO is licensed under the GNU Affero General Public License
-v3.0 (AGPL-3.0). That component is **not** relicensed under Apache-2.0.
-
-Implications for this open-source portfolio release:
-
-1. Project application code, APIs, dashboard, docs, and infra manifests remain
-   Apache-2.0 unless a file states otherwise.
-2. If you run, modify, or distribute the Ultralytics detector (including
-   network-accessible services that use it), you must comply with AGPL-3.0
-   for that component — including source availability obligations for
-   network use — or obtain an Ultralytics Enterprise license, or replace the
-   detector with a permissively licensed model behind ``PersonDetector``.
-3. Benchmark numbers in this repository were produced with YOLOv8n; swapping
-   detectors may change performance and does not invalidate historical
-   evidence files, which remain labeled as YOLOv8n runs.
+Ultralytics YOLO is also licensed under AGPL-3.0. Upstream project
+copyright and license terms continue to apply to that component.
 
 Upstream: https://github.com/ultralytics/ultralytics
 License: https://github.com/ultralytics/ultralytics/blob/main/LICENSE
 
-Additional stack notes (non-exhaustive): FastAPI, React/Vite, PyTorch,
-OpenCV, and other dependencies retain their upstream licenses.
+Benchmark artifacts in this repository were produced with YOLOv8n and
+remain valid historical evidence for that configuration.
+
+---------------------------------------------------------------------------
+Other third-party components
+---------------------------------------------------------------------------
+
+Additional stack dependencies (non-exhaustive) — FastAPI, React/Vite,
+PyTorch, OpenCV, and others — retain their respective upstream licenses.
+See each package's license metadata for details.
