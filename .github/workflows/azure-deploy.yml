@@ -151,16 +151,23 @@ jobs:
             echo "Composed image tag invalid or too long: ${TAG}"
             exit 1
           fi
+          # Unique Azure revision suffixes (Single mode may leave latestReadyRevisionName null).
+          REV_SUFFIX="$(python3 scripts/azure_cd_revision.py suffix --run-id "${RUN_ID}" --attempt "${RUN_ATTEMPT}" --kind d)"
+          RB_SUFFIX="$(python3 scripts/azure_cd_revision.py suffix --run-id "${RUN_ID}" --attempt "${RUN_ATTEMPT}" --kind b)"
+          EXPECTED_REV="$(python3 scripts/azure_cd_revision.py name --app "${AZURE_CONTAINER_APP}" --suffix "${REV_SUFFIX}")"
           LOGIN_SERVER="$(az acr show -n "${AZURE_ACR_NAME}" -g "${AZURE_RESOURCE_GROUP}" --query loginServer -o tsv)"
           NEW_IMAGE="${LOGIN_SERVER}/restaurantops-api:${TAG}"
           PREV_IMAGE="$(az containerapp show \
             -n "${AZURE_CONTAINER_APP}" \
             -g "${AZURE_RESOURCE_GROUP}" \
             --query "properties.template.containers[0].image" -o tsv)"
-          PREV_REV="$(az containerapp show \
+          az containerapp revision list \
             -n "${AZURE_CONTAINER_APP}" \
             -g "${AZURE_RESOURCE_GROUP}" \
-            --query "properties.latestReadyRevisionName" -o tsv)"
+            -o json > /tmp/prev_revs.json
+          PREV_REV="$(python3 scripts/azure_cd_revision.py find-active \
+            --revisions-json /tmp/prev_revs.json \
+            --prefer-image "${PREV_IMAGE}" || true)"
           FQDN="${AZURE_APP_FQDN}"
           {
             echo "tag=${TAG}"
@@ -168,9 +175,13 @@ jobs:
             echo "new_image=${NEW_IMAGE}"
             echo "previous_image=${PREV_IMAGE}"
             echo "previous_revision=${PREV_REV}"
+            echo "revision_suffix=${REV_SUFFIX}"
+            echo "rollback_suffix=${RB_SUFFIX}"
+            echo "expected_revision=${EXPECTED_REV}"
             echo "fqdn=${FQDN}"
           } >> "${GITHUB_OUTPUT}"
           echo "Resolved tag=${TAG}"
+          echo "Revision suffix=${REV_SUFFIX} expected=${EXPECTED_REV}"
           echo "Previous revision=${PREV_REV}"
           echo "Previous image=${PREV_IMAGE}"
           echo "New image=${NEW_IMAGE}"
@@ -251,6 +262,7 @@ jobs:
           AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
           AZURE_CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP }}
           NEW_IMAGE: ${{ steps.meta.outputs.new_image }}
+          REV_SUFFIX: ${{ steps.meta.outputs.revision_suffix }}
         shell: bash
         run: |
           set -euo pipefail
@@ -259,24 +271,24 @@ jobs:
             -n "${AZURE_CONTAINER_APP}" \
             -g "${AZURE_RESOURCE_GROUP}" \
             --image "${NEW_IMAGE}" \
+            --revision-suffix "${REV_SUFFIX}" \
             --min-replicas 0 \
             --max-replicas 1 \
             --output none
-          echo "Container App update command completed"
+          echo "Container App update submitted image=${NEW_IMAGE} revision-suffix=${REV_SUFFIX}"
 
-      - name: Wait for new Single-mode revision ready
+      - name: Wait for intended Single-mode revision
         id: verify
         env:
           AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
           AZURE_CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP }}
           NEW_IMAGE: ${{ steps.meta.outputs.new_image }}
-          PREV_REVISION: ${{ steps.meta.outputs.previous_revision }}
+          REV_SUFFIX: ${{ steps.meta.outputs.revision_suffix }}
           FQDN: ${{ steps.meta.outputs.fqdn }}
         shell: bash
         run: |
           set -euo pipefail
-          # Single mode: ingress.traffic is null; Azure routes to the active ready revision.
-          # Scale-to-zero: revision may report Stopped/0 replicas while still active — not a failure.
+          # Do NOT use latestReadyRevisionName (observed null while revision is Active/Healthy).
           http_retryable() {
             case "$1" in
               000|408|425|429|500|502|503|504) return 0 ;;
@@ -284,97 +296,68 @@ jobs:
             esac
           }
 
-          MODE="$(az containerapp show \
-            -n "${AZURE_CONTAINER_APP}" \
-            -g "${AZURE_RESOURCE_GROUP}" \
-            --query "properties.configuration.activeRevisionsMode" -o tsv)"
-          echo "activeRevisionsMode=${MODE}"
-          if [ "${MODE}" != "Single" ]; then
-            echo "Expected Single revision mode (found ${MODE}); refusing Multi traffic logic"
-            exit 1
-          fi
-
           DEADLINE=$((SECONDS + 420))
           while [ "${SECONDS}" -lt "${DEADLINE}" ]; do
-            TEMPLATE_IMAGE="$(az containerapp show \
+            az containerapp show \
               -n "${AZURE_CONTAINER_APP}" \
               -g "${AZURE_RESOURCE_GROUP}" \
-              --query "properties.template.containers[0].image" -o tsv)"
-            NEW_REV="$(az containerapp show \
+              -o json > /tmp/app.json
+            az containerapp revision list \
               -n "${AZURE_CONTAINER_APP}" \
               -g "${AZURE_RESOURCE_GROUP}" \
-              --query "properties.latestReadyRevisionName" -o tsv)"
-            APP_STATUS="$(az containerapp show \
-              -n "${AZURE_CONTAINER_APP}" \
-              -g "${AZURE_RESOURCE_GROUP}" \
-              --query "properties.runningStatus" -o tsv)"
-
-            if [ -z "${NEW_REV}" ] || [ "${NEW_REV}" = "null" ]; then
-              echo "latestReadyRevisionName not available yet"
-              sleep 10
-              continue
-            fi
+              -o json > /tmp/revs.json
 
             set +e
-            REV_JSON="$(az containerapp revision show \
-              -n "${AZURE_CONTAINER_APP}" \
-              -g "${AZURE_RESOURCE_GROUP}" \
-              --revision "${NEW_REV}" -o json 2>/tmp/rev_show.err)"
-            rev_rc=$?
+            python3 scripts/azure_cd_revision.py verify \
+              --app-json /tmp/app.json \
+              --revisions-json /tmp/revs.json \
+              --expected-image "${NEW_IMAGE}" \
+              --expected-suffix "${REV_SUFFIX}" \
+              --app-name "${AZURE_CONTAINER_APP}" > /tmp/verify_result.json
+            vrc=$?
             set -e
-            if [ "${rev_rc}" -ne 0 ]; then
-              echo "revision show failed for ${NEW_REV}; retrying"
-              head -c 500 /tmp/rev_show.err || true
-              echo
-              sleep 10
-              continue
-            fi
+            echo "verify_exit=${vrc}"
+            head -c 4000 /tmp/verify_result.json || true
+            echo
 
-            REV_IMAGE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"]["template"]["containers"][0]["image"])')"
-            REV_ACTIVE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(str(d["properties"].get("active", False)).lower())')"
-            REV_FQDN="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("fqdn") or "")')"
-            REV_STATE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("runningState") or "")')"
-            REV_REPLICAS="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("replicas", 0))')"
-            REV_HEALTH="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("healthState") or "")')"
-
-            echo "template=${TEMPLATE_IMAGE} ready=${NEW_REV} rev_image=${REV_IMAGE} active=${REV_ACTIVE} state=${REV_STATE} replicas=${REV_REPLICAS} health=${REV_HEALTH} app=${APP_STATUS} prev=${PREV_REVISION} rev_fqdn=${REV_FQDN}"
-
-            REV_CHANGED=1
-            if [ -n "${PREV_REVISION}" ] && [ "${PREV_REVISION}" != "null" ] \
-              && [ "${NEW_REV}" = "${PREV_REVISION}" ]; then
-              REV_CHANGED=0
-            fi
-
-            # Do not require REV_STATE=Running: scale-to-zero idle revisions are often Stopped.
-            if [ "${TEMPLATE_IMAGE}" = "${NEW_IMAGE}" ] \
-              && [ "${REV_IMAGE}" = "${NEW_IMAGE}" ] \
-              && [ "${REV_ACTIVE}" = "true" ] \
-              && [ "${REV_CHANGED}" = "1" ] \
-              && [ -n "${REV_FQDN}" ] \
-              && [ "${APP_STATUS}" = "Running" ]; then
-              if [ -n "${REV_HEALTH}" ] && [ "${REV_HEALTH}" != "Healthy" ] && [ "${REV_HEALTH}" != "None" ]; then
-                echo "Revision healthState=${REV_HEALTH}; waiting"
+            if [ "${vrc}" -eq 0 ]; then
+              REV_FQDN="$(python3 -c 'import json; print(json.load(open("/tmp/verify_result.json")).get("revision_fqdn") or "")')"
+              REV_NAME="$(python3 -c 'import json; print(json.load(open("/tmp/verify_result.json")).get("revision_name") or "")')"
+              if [ -z "${REV_FQDN}" ] || [ -z "${REV_NAME}" ]; then
+                echo "Verifier OK but revision name/FQDN missing; dumping diagnostics"
                 sleep 10
                 continue
               fi
               rev_code="$(curl -sS -o /tmp/rev_health.json -w "%{http_code}" --max-time 60 \
                 "https://${REV_FQDN}/api/v1/health" || true)"
-              echo "revision endpoint ${REV_FQDN} HTTP ${rev_code}"
+              echo "revision endpoint ${REV_FQDN} (${REV_NAME}) HTTP ${rev_code}"
               if [ "${rev_code}" = "200" ]; then
                 {
-                  echo "new_revision=${NEW_REV}"
+                  echo "new_revision=${REV_NAME}"
                   echo "revision_fqdn=${REV_FQDN}"
                 } >> "${GITHUB_OUTPUT}"
-                echo "Verified Single-mode active ready revision ${NEW_REV} image=${NEW_IMAGE}"
+                echo "Verified intended active revision ${REV_NAME} image=${NEW_IMAGE}"
                 exit 0
               fi
               if http_retryable "${rev_code}"; then
                 echo "Cold-start / transient response; will retry"
+              else
+                echo "Non-retryable revision health ${rev_code}; will keep waiting for intended revision"
               fi
+            else
+              echo "Intended revision not active yet (or wrong image still active)"
             fi
             sleep 10
           done
-          echo "Timed out waiting for Single-mode ready revision with image ${NEW_IMAGE}"
+
+          echo "Timed out waiting for intended revision with image ${NEW_IMAGE}"
+          echo "=== diagnostics: app (safe metadata) ==="
+          python3 -c 'import json;d=json.load(open("/tmp/app.json"));p=d.get("properties") or {};print(json.dumps({"name":d.get("name"),"activeRevisionsMode":(p.get("configuration") or {}).get("activeRevisionsMode"),"provisioningState":p.get("provisioningState"),"runningStatus":p.get("runningStatus"),"latestRevisionName":p.get("latestRevisionName"),"latestReadyRevisionName":p.get("latestReadyRevisionName"),"templateImage":((p.get("template") or {}).get("containers") or [{}])[0].get("image")}, indent=2))' || true
+          echo "=== diagnostics: revisions summary ==="
+          python3 -c 'import json;from scripts.azure_cd_revision import normalize_revisions;print(json.dumps([{"name":r.name,"active":r.active,"image":r.image,"provisioningState":r.provisioning_state,"healthState":r.health_state,"replicas":r.replicas,"trafficWeight":r.traffic_weight,"fqdn":r.fqdn} for r in normalize_revisions(json.load(open("/tmp/revs.json")))], indent=2))' || true
+          echo "=== diagnostics: last verify ==="
+          head -c 4000 /tmp/verify_result.json || true
+          echo
           exit 1
 
       - name: Smoke health (revision FQDN + production FQDN)
@@ -384,6 +367,7 @@ jobs:
           AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
           AZURE_CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP }}
           NEW_IMAGE: ${{ steps.meta.outputs.new_image }}
+          REV_SUFFIX: ${{ steps.meta.outputs.revision_suffix }}
           NEW_REVISION: ${{ steps.verify.outputs.new_revision }}
           EXPECTED_REV_FQDN: ${{ steps.verify.outputs.revision_fqdn }}
         shell: bash
@@ -396,49 +380,30 @@ jobs:
             esac
           }
 
-          MODE="$(az containerapp show \
+          # Re-verify intended image is active BEFORE trusting any HTTP 200.
+          az containerapp show \
             -n "${AZURE_CONTAINER_APP}" \
             -g "${AZURE_RESOURCE_GROUP}" \
-            --query "properties.configuration.activeRevisionsMode" -o tsv)"
-          if [ "${MODE}" != "Single" ]; then
-            echo "Expected Single revision mode (found ${MODE})"
-            exit 1
-          fi
-
-          ACTIVE_IMAGE="$(az containerapp show \
+            -o json > /tmp/app.json
+          az containerapp revision list \
             -n "${AZURE_CONTAINER_APP}" \
             -g "${AZURE_RESOURCE_GROUP}" \
-            --query "properties.template.containers[0].image" -o tsv)"
-          if [ "${ACTIVE_IMAGE}" != "${NEW_IMAGE}" ]; then
-            echo "Active template image ${ACTIVE_IMAGE} != intended ${NEW_IMAGE}"
-            exit 1
-          fi
-          READY_REV="$(az containerapp show \
-            -n "${AZURE_CONTAINER_APP}" \
-            -g "${AZURE_RESOURCE_GROUP}" \
-            --query "properties.latestReadyRevisionName" -o tsv)"
-          if [ "${READY_REV}" != "${NEW_REVISION}" ]; then
-            echo "latestReadyRevisionName ${READY_REV} != verified ${NEW_REVISION}"
-            exit 1
-          fi
-
-          REV_JSON="$(az containerapp revision show \
-            -n "${AZURE_CONTAINER_APP}" \
-            -g "${AZURE_RESOURCE_GROUP}" \
-            --revision "${READY_REV}" -o json)"
-          READY_IMAGE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"]["template"]["containers"][0]["image"])')"
-          REV_ACTIVE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(str(d["properties"].get("active", False)).lower())')"
-          REV_FQDN="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("fqdn") or "")')"
-          if [ "${READY_IMAGE}" != "${NEW_IMAGE}" ]; then
-            echo "Ready revision ${READY_REV} still runs ${READY_IMAGE}, not ${NEW_IMAGE}"
-            exit 1
-          fi
-          if [ "${REV_ACTIVE}" != "true" ]; then
-            echo "Ready revision ${READY_REV} is not active"
+            -o json > /tmp/revs.json
+          python3 scripts/azure_cd_revision.py verify \
+            --app-json /tmp/app.json \
+            --revisions-json /tmp/revs.json \
+            --expected-image "${NEW_IMAGE}" \
+            --expected-suffix "${REV_SUFFIX}" \
+            --app-name "${AZURE_CONTAINER_APP}" > /tmp/smoke_verify.json
+          REV_FQDN="$(python3 -c 'import json; print(json.load(open("/tmp/smoke_verify.json")).get("revision_fqdn") or "")')"
+          REV_NAME="$(python3 -c 'import json; print(json.load(open("/tmp/smoke_verify.json")).get("revision_name") or "")')"
+          if [ -n "${NEW_REVISION}" ] && [ "${REV_NAME}" != "${NEW_REVISION}" ]; then
+            echo "Active revision changed: expected ${NEW_REVISION}, got ${REV_NAME}"
             exit 1
           fi
           if [ -z "${REV_FQDN}" ]; then
-            echo "Revision metadata missing properties.fqdn"
+            echo "Missing revision FQDN from Azure metadata"
+            cat /tmp/smoke_verify.json || true
             exit 1
           fi
           if [ -n "${EXPECTED_REV_FQDN}" ] && [ "${REV_FQDN}" != "${EXPECTED_REV_FQDN}" ]; then
@@ -451,6 +416,19 @@ jobs:
 
           ok_rev=0
           for i in $(seq 1 24); do
+            # Ensure image is still the intended one (blocks false success on previous image).
+            az containerapp show -n "${AZURE_CONTAINER_APP}" -g "${AZURE_RESOURCE_GROUP}" -o json > /tmp/app.json
+            az containerapp revision list -n "${AZURE_CONTAINER_APP}" -g "${AZURE_RESOURCE_GROUP}" -o json > /tmp/revs.json
+            if ! python3 scripts/azure_cd_revision.py verify \
+              --app-json /tmp/app.json \
+              --revisions-json /tmp/revs.json \
+              --expected-image "${NEW_IMAGE}" \
+              --expected-suffix "${REV_SUFFIX}" \
+              --app-name "${AZURE_CONTAINER_APP}" > /tmp/smoke_loop_verify.json; then
+              echo "Intended image no longer active during health smoke"
+              head -c 2000 /tmp/smoke_loop_verify.json || true
+              exit 1
+            fi
             code="$(curl -sS -o /tmp/health_rev.json -w "%{http_code}" --max-time 60 "${REV_URL}" || true)"
             echo "revision health attempt ${i}: HTTP ${code} fqdn=${REV_FQDN}"
             if [ "${code}" = "200" ]; then
@@ -466,12 +444,24 @@ jobs:
             sleep 10
           done
           if [ "${ok_rev}" != "1" ]; then
-            echo "Revision-specific health smoke failed for ${READY_REV} (scale-to-zero cold start exhausted)"
+            echo "Revision-specific health smoke failed for ${REV_NAME}"
             exit 1
           fi
 
           ok_prod=0
           for i in $(seq 1 24); do
+            az containerapp show -n "${AZURE_CONTAINER_APP}" -g "${AZURE_RESOURCE_GROUP}" -o json > /tmp/app.json
+            az containerapp revision list -n "${AZURE_CONTAINER_APP}" -g "${AZURE_RESOURCE_GROUP}" -o json > /tmp/revs.json
+            if ! python3 scripts/azure_cd_revision.py verify \
+              --app-json /tmp/app.json \
+              --revisions-json /tmp/revs.json \
+              --expected-image "${NEW_IMAGE}" \
+              --expected-suffix "${REV_SUFFIX}" \
+              --app-name "${AZURE_CONTAINER_APP}" > /tmp/smoke_prod_verify.json; then
+              echo "Intended image not active before production health check"
+              head -c 2000 /tmp/smoke_prod_verify.json || true
+              exit 1
+            fi
             code="$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 60 "${PROD_URL}" || true)"
             echo "production health attempt ${i}: HTTP ${code} fqdn=${FQDN}"
             if [ "${code}" = "200" ]; then
@@ -553,7 +543,7 @@ jobs:
           AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
           AZURE_CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP }}
           PREV_IMAGE: ${{ steps.meta.outputs.previous_image }}
-          PREV_REVISION: ${{ steps.meta.outputs.previous_revision }}
+          RB_SUFFIX: ${{ steps.meta.outputs.rollback_suffix }}
           FQDN: ${{ steps.meta.outputs.fqdn }}
         shell: bash
         run: |
@@ -570,11 +560,17 @@ jobs:
             echo "status=skipped_no_previous_image" >> "${GITHUB_OUTPUT}"
             exit 1
           fi
-          echo "Submitting rollback to image ${PREV_IMAGE}"
+          if [ -z "${RB_SUFFIX}" ]; then
+            echo "Missing rollback revision suffix"
+            echo "status=skipped_no_suffix" >> "${GITHUB_OUTPUT}"
+            exit 1
+          fi
+          echo "Submitting rollback to image ${PREV_IMAGE} suffix=${RB_SUFFIX}"
           az containerapp update \
             -n "${AZURE_CONTAINER_APP}" \
             -g "${AZURE_RESOURCE_GROUP}" \
             --image "${PREV_IMAGE}" \
+            --revision-suffix "${RB_SUFFIX}" \
             --min-replicas 0 \
             --max-replicas 1 \
             --output none
@@ -582,57 +578,43 @@ jobs:
 
           DEADLINE=$((SECONDS + 420))
           while [ "${SECONDS}" -lt "${DEADLINE}" ]; do
-            ACTIVE_IMAGE="$(az containerapp show \
+            az containerapp show \
               -n "${AZURE_CONTAINER_APP}" \
               -g "${AZURE_RESOURCE_GROUP}" \
-              --query "properties.template.containers[0].image" -o tsv)"
-            READY_REV="$(az containerapp show \
+              -o json > /tmp/rb_app.json
+            az containerapp revision list \
               -n "${AZURE_CONTAINER_APP}" \
               -g "${AZURE_RESOURCE_GROUP}" \
-              --query "properties.latestReadyRevisionName" -o tsv)"
-            APP_STATUS="$(az containerapp show \
-              -n "${AZURE_CONTAINER_APP}" \
-              -g "${AZURE_RESOURCE_GROUP}" \
-              --query "properties.runningStatus" -o tsv)"
-
-            if [ -z "${READY_REV}" ] || [ "${READY_REV}" = "null" ]; then
-              sleep 10
-              continue
-            fi
+              -o json > /tmp/rb_revs.json
 
             set +e
-            REV_JSON="$(az containerapp revision show \
-              -n "${AZURE_CONTAINER_APP}" \
-              -g "${AZURE_RESOURCE_GROUP}" \
-              --revision "${READY_REV}" -o json 2>/tmp/rb_rev.err)"
-            rb_rev_rc=$?
+            python3 scripts/azure_cd_revision.py verify \
+              --app-json /tmp/rb_app.json \
+              --revisions-json /tmp/rb_revs.json \
+              --expected-image "${PREV_IMAGE}" \
+              --expected-suffix "${RB_SUFFIX}" \
+              --app-name "${AZURE_CONTAINER_APP}" > /tmp/rb_verify.json
+            vrc=$?
             set -e
-            if [ "${rb_rev_rc}" -ne 0 ]; then
-              echo "rollback revision show failed; retrying"
-              sleep 10
-              continue
-            fi
+            echo "rollback_verify_exit=${vrc}"
+            head -c 3000 /tmp/rb_verify.json || true
+            echo
 
-            READY_IMAGE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"]["template"]["containers"][0]["image"])')"
-            REV_ACTIVE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(str(d["properties"].get("active", False)).lower())')"
-            REV_FQDN="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("fqdn") or "")')"
-            REV_STATE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("runningState") or "")')"
-
-            echo "rollback check template=${ACTIVE_IMAGE} ready=${READY_REV} rev_image=${READY_IMAGE} active=${REV_ACTIVE} state=${REV_STATE} app=${APP_STATUS} rev_fqdn=${REV_FQDN}"
-
-            if [ "${ACTIVE_IMAGE}" = "${PREV_IMAGE}" ] \
-              && [ "${READY_IMAGE}" = "${PREV_IMAGE}" ] \
-              && [ "${REV_ACTIVE}" = "true" ] \
-              && [ -n "${REV_FQDN}" ] \
-              && [ "${APP_STATUS}" = "Running" ]; then
+            if [ "${vrc}" -eq 0 ]; then
+              REV_FQDN="$(python3 -c 'import json; print(json.load(open("/tmp/rb_verify.json")).get("revision_fqdn") or "")')"
+              REV_NAME="$(python3 -c 'import json; print(json.load(open("/tmp/rb_verify.json")).get("revision_name") or "")')"
+              if [ -z "${REV_FQDN}" ]; then
+                sleep 10
+                continue
+              fi
               rev_code="$(curl -sS -o /tmp/rollback_rev_health.json -w "%{http_code}" --max-time 60 \
                 "https://${REV_FQDN}/api/v1/health" || true)"
               prod_code="$(curl -sS -o /tmp/rollback_health.json -w "%{http_code}" --max-time 60 \
                 "https://${FQDN}/api/v1/health" || true)"
-              echo "rollback revision HTTP ${rev_code}; production HTTP ${prod_code}"
+              echo "rollback revision HTTP ${rev_code}; production HTTP ${prod_code} rev=${REV_NAME}"
               if [ "${rev_code}" = "200" ] && [ "${prod_code}" = "200" ]; then
                 echo "status=confirmed" >> "${GITHUB_OUTPUT}"
-                echo "Rollback confirmed: image=${ACTIVE_IMAGE} revision=${READY_REV} (Single mode)"
+                echo "Rollback confirmed: image=${PREV_IMAGE} revision=${REV_NAME}"
                 exit 0
               fi
               if http_retryable "${rev_code}" || http_retryable "${prod_code}"; then
@@ -642,7 +624,10 @@ jobs:
             sleep 10
           done
           echo "status=unconfirmed" >> "${GITHUB_OUTPUT}"
-          echo "Rollback was submitted but ready revision / health was not confirmed within timeout"
+          echo "Rollback submitted but previous image was not confirmed active/healthy"
+          python3 -c 'import json;d=json.load(open("/tmp/rb_app.json"));p=d.get("properties") or {};print(json.dumps({"latestRevisionName":p.get("latestRevisionName"),"latestReadyRevisionName":p.get("latestReadyRevisionName"),"templateImage":((p.get("template") or {}).get("containers") or [{}])[0].get("image"),"runningStatus":p.get("runningStatus")}, indent=2))' || true
+          head -c 4000 /tmp/rb_verify.json || true
+          echo
           exit 1
 
   summary:

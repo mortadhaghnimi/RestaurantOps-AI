@@ -50,9 +50,11 @@ Deploy does **not** run on push. Confirm gate requires `confirm_cost=APPROVE`.
 - Image tags validated; composed as `<base>-r<run_id>-a<attempt>` so re-runs never overwrite ACR tags; **existing tags refused** (fail-closed ACR listing)
 - Rollback runs **only if** `containerapp update` was attempted (`update.attempted=true`)
 - App uses **Single** revision mode (`ingress.traffic` is null); workflow does **not** set traffic weights
-- Success requires template image + **active** `latestReadyRevision` image match, revision FQDN from Azure metadata (`properties.fqdn`), revision + production health (cold-start retries for scale-to-zero), then authenticated ingest
+- Each deploy/rollback uses a unique `--revision-suffix` (`d|b` + run id + attempt). Readiness does **not** require `latestReadyRevisionName` (observed **null** while revisions are Active/Healthy)
+- Success requires template + **active provisioned** revision image match (via revision list metadata), revision FQDN from Azure (`properties.fqdn`), revision + production health, then authenticated ingest. HTTP 200 alone from a previous image is not success
+- `healthState` null/None is allowed; Unhealthy/Failed is not. Safe diagnostics dump on verify timeout
 - Ingest smoke uses a **unique** `event_id` per run and `occupancy: null` (event row only; avoids overwriting live occupancy)
-- Rollback submits previous image, then confirms ready/active revision + revision/production health (`confirmed` vs `submitted`/`unconfirmed`)
+- Rollback uses a unique suffix, then confirms previous image active + revision/production health (`confirmed` vs `submitted`/`unconfirmed`)
 
 ## Manual deploy steps
 
