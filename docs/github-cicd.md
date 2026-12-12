@@ -9,7 +9,7 @@ Local CUDA inference stays on the edge. Azure hosts the **slim** ingest/analytic
 | Workflow | Trigger | Purpose |
 |----------|---------|---------|
 | `.github/workflows/ci.yml` | push / PR to `main` | Pytest, Ruff, frontend build, Docker builds, Trivy FS scan, model eval gate |
-| `.github/workflows/azure-deploy.yml` | **manual** `workflow_dispatch` only | OIDC → build slim → ACR push (immutable tags) → Container App update → revision/traffic verify → health + ingest smoke → conditional rollback |
+| `.github/workflows/azure-deploy.yml` | **manual** `workflow_dispatch` only | OIDC → build slim → ACR push (immutable tags) → Container App update → Single-mode revision verify → health + ingest smoke → conditional rollback |
 
 Deploy does **not** run on push. Confirm gate requires `confirm_cost=APPROVE`.
 
@@ -49,16 +49,17 @@ Deploy does **not** run on push. Confirm gate requires `confirm_cost=APPROVE`.
 - Shell steps receive inputs/secrets/vars via **`env:`** (no `${{ }}` interpolation inside scripts)
 - Image tags validated; composed as `<base>-r<run_id>-a<attempt>` so re-runs never overwrite ACR tags; **existing tags refused** (fail-closed ACR listing)
 - Rollback runs **only if** `containerapp update` was attempted (`update.attempted=true`)
-- Success requires template + ready-revision image match, **100%** traffic on the new revision (other weights 0), revision-host health, production FQDN health, then authenticated ingest
+- App uses **Single** revision mode (`ingress.traffic` is null); workflow does **not** set traffic weights
+- Success requires template image + **active** `latestReadyRevision` image match, revision FQDN from Azure metadata (`properties.fqdn`), revision + production health (cold-start retries for scale-to-zero), then authenticated ingest
 - Ingest smoke uses a **unique** `event_id` per run and `occupancy: null` (event row only; avoids overwriting live occupancy)
-- Rollback submits previous image, then confirms 100% traffic + revision/production health (`confirmed` vs `submitted`/`unconfirmed`)
+- Rollback submits previous image, then confirms ready/active revision + revision/production health (`confirmed` vs `submitted`/`unconfirmed`)
 
 ## Manual deploy steps
 
 1. Actions → **Azure Deploy** → **Run workflow** (branch `main`).
 2. Set `confirm_cost` to exactly `APPROVE`.
 3. Leave `image_tag` empty (base=`github.sha`) or supply a custom base; final tag always includes `-r<run_id>-a<attempt>`.
-4. Watch: gate → eval → OIDC → build → tag guard → push → update → revision/traffic verify → health → ingest.
+4. Watch: gate → eval → OIDC → build → tag guard → push → update → Single-mode revision verify → health → ingest.
 5. On post-update failure, inspect `rollback_status` in the summary job.
 
 ```powershell

@@ -114,6 +114,7 @@ jobs:
       previous_revision: ${{ steps.meta.outputs.previous_revision }}
       new_image: ${{ steps.meta.outputs.new_image }}
       new_revision: ${{ steps.verify.outputs.new_revision }}
+      revision_fqdn: ${{ steps.verify.outputs.revision_fqdn }}
       update_attempted: ${{ steps.update.outputs.attempted }}
       rollback_status: ${{ steps.rollback.outputs.status }}
     steps:
@@ -263,7 +264,7 @@ jobs:
             --output none
           echo "Container App update command completed"
 
-      - name: Wait for new revision ready with 100% traffic
+      - name: Wait for new Single-mode revision ready
         id: verify
         env:
           AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
@@ -274,8 +275,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEADLINE=$((SECONDS + 300))
-          NEW_REV=""
+          # Single mode: ingress.traffic is null; Azure routes to the active ready revision.
+          # Scale-to-zero: revision may report Stopped/0 replicas while still active — not a failure.
+          http_retryable() {
+            case "$1" in
+              000|408|425|429|500|502|503|504) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+
+          MODE="$(az containerapp show \
+            -n "${AZURE_CONTAINER_APP}" \
+            -g "${AZURE_RESOURCE_GROUP}" \
+            --query "properties.configuration.activeRevisionsMode" -o tsv)"
+          echo "activeRevisionsMode=${MODE}"
+          if [ "${MODE}" != "Single" ]; then
+            echo "Expected Single revision mode (found ${MODE}); refusing Multi traffic logic"
+            exit 1
+          fi
+
+          DEADLINE=$((SECONDS + 420))
           while [ "${SECONDS}" -lt "${DEADLINE}" ]; do
             TEMPLATE_IMAGE="$(az containerapp show \
               -n "${AZURE_CONTAINER_APP}" \
@@ -285,104 +304,80 @@ jobs:
               -n "${AZURE_CONTAINER_APP}" \
               -g "${AZURE_RESOURCE_GROUP}" \
               --query "properties.latestReadyRevisionName" -o tsv)"
-            RUNNING="$(az containerapp show \
+            APP_STATUS="$(az containerapp show \
               -n "${AZURE_CONTAINER_APP}" \
               -g "${AZURE_RESOURCE_GROUP}" \
               --query "properties.runningStatus" -o tsv)"
-            REV_IMAGE=""
-            if [ -n "${NEW_REV}" ] && [ "${NEW_REV}" != "null" ]; then
-              set +e
-              REV_IMAGE="$(az containerapp revision show \
-                -n "${AZURE_CONTAINER_APP}" \
-                -g "${AZURE_RESOURCE_GROUP}" \
-                --revision "${NEW_REV}" \
-                --query "properties.template.containers[0].image" -o tsv 2>/tmp/rev_img.err)"
-              rev_rc=$?
-              set -e
-              if [ "${rev_rc}" -ne 0 ]; then
-                echo "revision show failed for ${NEW_REV}; retrying"
-                sleep 10
-                continue
-              fi
+
+            if [ -z "${NEW_REV}" ] || [ "${NEW_REV}" = "null" ]; then
+              echo "latestReadyRevisionName not available yet"
+              sleep 10
+              continue
             fi
 
-            # Fail-closed traffic query: never treat CLI failure as zero/partial success.
             set +e
-            WEIGHT="$(az containerapp ingress traffic show \
+            REV_JSON="$(az containerapp revision show \
               -n "${AZURE_CONTAINER_APP}" \
               -g "${AZURE_RESOURCE_GROUP}" \
-              --query "[?revisionName=='${NEW_REV}'].weight | [0]" -o tsv 2>/tmp/traffic.err)"
-            weight_rc=$?
-            OTHER_WEIGHT="$(az containerapp ingress traffic show \
-              -n "${AZURE_CONTAINER_APP}" \
-              -g "${AZURE_RESOURCE_GROUP}" \
-              --query "sum([?revisionName!='${NEW_REV}'].weight)" -o tsv 2>/tmp/traffic_other.err)"
-            other_rc=$?
+              --revision "${NEW_REV}" -o json 2>/tmp/rev_show.err)"
+            rev_rc=$?
             set -e
-            if [ "${weight_rc}" -ne 0 ] || [ "${other_rc}" -ne 0 ]; then
-              echo "ingress traffic query failed (fail-closed); retrying"
-              head -c 500 /tmp/traffic.err /tmp/traffic_other.err 2>/dev/null || true
+            if [ "${rev_rc}" -ne 0 ]; then
+              echo "revision show failed for ${NEW_REV}; retrying"
+              head -c 500 /tmp/rev_show.err || true
               echo
               sleep 10
               continue
             fi
-            WEIGHT_NUM="${WEIGHT:-}"
-            OTHER_NUM="${OTHER_WEIGHT:-}"
-            if [ -z "${WEIGHT_NUM}" ] || [ "${WEIGHT_NUM}" = "null" ]; then
-              WEIGHT_NUM=0
-            fi
-            if [ -z "${OTHER_NUM}" ] || [ "${OTHER_NUM}" = "null" ]; then
-              OTHER_NUM=0
-            fi
 
-            echo "template=${TEMPLATE_IMAGE} ready=${NEW_REV} rev_image=${REV_IMAGE} prev=${PREV_REVISION} running=${RUNNING} weight=${WEIGHT_NUM} other=${OTHER_NUM}"
+            REV_IMAGE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"]["template"]["containers"][0]["image"])')"
+            REV_ACTIVE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(str(d["properties"].get("active", False)).lower())')"
+            REV_FQDN="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("fqdn") or "")')"
+            REV_STATE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("runningState") or "")')"
+            REV_REPLICAS="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("replicas", 0))')"
+            REV_HEALTH="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("healthState") or "")')"
+
+            echo "template=${TEMPLATE_IMAGE} ready=${NEW_REV} rev_image=${REV_IMAGE} active=${REV_ACTIVE} state=${REV_STATE} replicas=${REV_REPLICAS} health=${REV_HEALTH} app=${APP_STATUS} prev=${PREV_REVISION} rev_fqdn=${REV_FQDN}"
+
             REV_CHANGED=1
             if [ -n "${PREV_REVISION}" ] && [ "${PREV_REVISION}" != "null" ] \
               && [ "${NEW_REV}" = "${PREV_REVISION}" ]; then
               REV_CHANGED=0
             fi
+
+            # Do not require REV_STATE=Running: scale-to-zero idle revisions are often Stopped.
             if [ "${TEMPLATE_IMAGE}" = "${NEW_IMAGE}" ] \
               && [ "${REV_IMAGE}" = "${NEW_IMAGE}" ] \
-              && [ -n "${NEW_REV}" ] \
+              && [ "${REV_ACTIVE}" = "true" ] \
               && [ "${REV_CHANGED}" = "1" ] \
-              && [ "${RUNNING}" = "Running" ]; then
-              if [ "${WEIGHT_NUM}" -ne 100 ] || [ "${OTHER_NUM}" -ne 0 ]; then
-                echo "Shifting 100% production traffic to ${NEW_REV}"
-                set +e
-                az containerapp ingress traffic set \
-                  -n "${AZURE_CONTAINER_APP}" \
-                  -g "${AZURE_RESOURCE_GROUP}" \
-                  --revision-weight "${NEW_REV}=100" \
-                  --output none 2>/tmp/traffic_set.err
-                set_rc=$?
-                set -e
-                if [ "${set_rc}" -ne 0 ]; then
-                  echo "traffic set failed; retrying"
-                  head -c 500 /tmp/traffic_set.err || true
-                  echo
-                fi
+              && [ -n "${REV_FQDN}" ] \
+              && [ "${APP_STATUS}" = "Running" ]; then
+              if [ -n "${REV_HEALTH}" ] && [ "${REV_HEALTH}" != "Healthy" ] && [ "${REV_HEALTH}" != "None" ]; then
+                echo "Revision healthState=${REV_HEALTH}; waiting"
                 sleep 10
                 continue
               fi
-              # Probe revision-specific hostname before declaring routing ready.
-              REV_HOST="${NEW_REV}.${FQDN#*.}"
-              rev_code="$(curl -sS -o /tmp/rev_health.json -w "%{http_code}" --max-time 45 \
-                "https://${REV_HOST}/api/v1/health" || true)"
-              echo "revision endpoint ${REV_HOST} HTTP ${rev_code}"
-              if [ "${rev_code}" != "200" ]; then
-                sleep 10
-                continue
+              rev_code="$(curl -sS -o /tmp/rev_health.json -w "%{http_code}" --max-time 60 \
+                "https://${REV_FQDN}/api/v1/health" || true)"
+              echo "revision endpoint ${REV_FQDN} HTTP ${rev_code}"
+              if [ "${rev_code}" = "200" ]; then
+                {
+                  echo "new_revision=${NEW_REV}"
+                  echo "revision_fqdn=${REV_FQDN}"
+                } >> "${GITHUB_OUTPUT}"
+                echo "Verified Single-mode active ready revision ${NEW_REV} image=${NEW_IMAGE}"
+                exit 0
               fi
-              echo "new_revision=${NEW_REV}" >> "${GITHUB_OUTPUT}"
-              echo "Verified revision ${NEW_REV} has 100% traffic and healthy revision endpoint"
-              exit 0
+              if http_retryable "${rev_code}"; then
+                echo "Cold-start / transient response; will retry"
+              fi
             fi
             sleep 10
           done
-          echo "Timed out waiting for new revision with image ${NEW_IMAGE} at 100% traffic"
+          echo "Timed out waiting for Single-mode ready revision with image ${NEW_IMAGE}"
           exit 1
 
-      - name: Smoke health (revision endpoint + production traffic)
+      - name: Smoke health (revision FQDN + production FQDN)
         id: smoke_health
         env:
           FQDN: ${{ steps.meta.outputs.fqdn }}
@@ -390,9 +385,26 @@ jobs:
           AZURE_CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP }}
           NEW_IMAGE: ${{ steps.meta.outputs.new_image }}
           NEW_REVISION: ${{ steps.verify.outputs.new_revision }}
+          EXPECTED_REV_FQDN: ${{ steps.verify.outputs.revision_fqdn }}
         shell: bash
         run: |
           set -euo pipefail
+          http_retryable() {
+            case "$1" in
+              000|408|425|429|500|502|503|504) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+
+          MODE="$(az containerapp show \
+            -n "${AZURE_CONTAINER_APP}" \
+            -g "${AZURE_RESOURCE_GROUP}" \
+            --query "properties.configuration.activeRevisionsMode" -o tsv)"
+          if [ "${MODE}" != "Single" ]; then
+            echo "Expected Single revision mode (found ${MODE})"
+            exit 1
+          fi
+
           ACTIVE_IMAGE="$(az containerapp show \
             -n "${AZURE_CONTAINER_APP}" \
             -g "${AZURE_RESOURCE_GROUP}" \
@@ -409,69 +421,58 @@ jobs:
             echo "latestReadyRevisionName ${READY_REV} != verified ${NEW_REVISION}"
             exit 1
           fi
-          READY_IMAGE="$(az containerapp revision show \
+
+          REV_JSON="$(az containerapp revision show \
             -n "${AZURE_CONTAINER_APP}" \
             -g "${AZURE_RESOURCE_GROUP}" \
-            --revision "${READY_REV}" \
-            --query "properties.template.containers[0].image" -o tsv)"
+            --revision "${READY_REV}" -o json)"
+          READY_IMAGE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"]["template"]["containers"][0]["image"])')"
+          REV_ACTIVE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(str(d["properties"].get("active", False)).lower())')"
+          REV_FQDN="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("fqdn") or "")')"
           if [ "${READY_IMAGE}" != "${NEW_IMAGE}" ]; then
             echo "Ready revision ${READY_REV} still runs ${READY_IMAGE}, not ${NEW_IMAGE}"
             exit 1
           fi
-
-          set +e
-          WEIGHT="$(az containerapp ingress traffic show \
-            -n "${AZURE_CONTAINER_APP}" \
-            -g "${AZURE_RESOURCE_GROUP}" \
-            --query "[?revisionName=='${READY_REV}'].weight | [0]" -o tsv 2>/tmp/smoke_traffic.err)"
-          weight_rc=$?
-          OTHER_WEIGHT="$(az containerapp ingress traffic show \
-            -n "${AZURE_CONTAINER_APP}" \
-            -g "${AZURE_RESOURCE_GROUP}" \
-            --query "sum([?revisionName!='${READY_REV}'].weight)" -o tsv 2>/tmp/smoke_traffic_other.err)"
-          other_rc=$?
-          set -e
-          if [ "${weight_rc}" -ne 0 ] || [ "${other_rc}" -ne 0 ]; then
-            echo "Traffic query failed during smoke (fail-closed)"
-            head -c 1000 /tmp/smoke_traffic.err /tmp/smoke_traffic_other.err 2>/dev/null || true
+          if [ "${REV_ACTIVE}" != "true" ]; then
+            echo "Ready revision ${READY_REV} is not active"
             exit 1
           fi
-          if [ -z "${WEIGHT}" ] || [ "${WEIGHT}" = "null" ] || [ "${WEIGHT}" -ne 100 ]; then
-            echo "Production traffic for ${READY_REV} must be 100% (got ${WEIGHT:-empty})"
+          if [ -z "${REV_FQDN}" ]; then
+            echo "Revision metadata missing properties.fqdn"
             exit 1
           fi
-          if [ -z "${OTHER_WEIGHT}" ] || [ "${OTHER_WEIGHT}" = "null" ]; then
-            OTHER_WEIGHT=0
-          fi
-          if [ "${OTHER_WEIGHT}" -ne 0 ]; then
-            echo "Other revisions still have traffic weight ${OTHER_WEIGHT}"
+          if [ -n "${EXPECTED_REV_FQDN}" ] && [ "${REV_FQDN}" != "${EXPECTED_REV_FQDN}" ]; then
+            echo "Revision FQDN changed: expected ${EXPECTED_REV_FQDN}, got ${REV_FQDN}"
             exit 1
           fi
 
-          REV_HOST="${READY_REV}.${FQDN#*.}"
-          REV_URL="https://${REV_HOST}/api/v1/health"
+          REV_URL="https://${REV_FQDN}/api/v1/health"
           PROD_URL="https://${FQDN}/api/v1/health"
 
           ok_rev=0
-          for i in $(seq 1 18); do
-            code="$(curl -sS -o /tmp/health_rev.json -w "%{http_code}" --max-time 45 "${REV_URL}" || true)"
-            echo "revision health attempt ${i}: HTTP ${code} host=${REV_HOST}"
+          for i in $(seq 1 24); do
+            code="$(curl -sS -o /tmp/health_rev.json -w "%{http_code}" --max-time 60 "${REV_URL}" || true)"
+            echo "revision health attempt ${i}: HTTP ${code} fqdn=${REV_FQDN}"
             if [ "${code}" = "200" ]; then
               head -c 2000 /tmp/health_rev.json || true
               echo
               ok_rev=1
               break
             fi
+            if ! http_retryable "${code}"; then
+              echo "Non-retryable revision health status ${code}"
+              exit 1
+            fi
             sleep 10
           done
           if [ "${ok_rev}" != "1" ]; then
-            echo "Revision-specific health smoke failed for ${READY_REV}"
+            echo "Revision-specific health smoke failed for ${READY_REV} (scale-to-zero cold start exhausted)"
             exit 1
           fi
 
           ok_prod=0
-          for i in $(seq 1 18); do
-            code="$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 45 "${PROD_URL}" || true)"
+          for i in $(seq 1 24); do
+            code="$(curl -sS -o /tmp/health.json -w "%{http_code}" --max-time 60 "${PROD_URL}" || true)"
             echo "production health attempt ${i}: HTTP ${code} fqdn=${FQDN}"
             if [ "${code}" = "200" ]; then
               head -c 2000 /tmp/health.json || true
@@ -479,10 +480,14 @@ jobs:
               ok_prod=1
               break
             fi
+            if ! http_retryable "${code}"; then
+              echo "Non-retryable production health status ${code}"
+              exit 1
+            fi
             sleep 10
           done
           if [ "${ok_prod}" != "1" ]; then
-            echo "Production FQDN health smoke failed (traffic routing not confirmed)"
+            echo "Production FQDN health smoke failed"
             exit 1
           fi
 
@@ -497,6 +502,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          http_retryable() {
+            case "$1" in
+              000|408|425|429|500|502|503|504) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
           if [ -z "${SMOKE_API_KEY}" ]; then
             echo "SMOKE_API_KEY is required for deployment smoke testing"
             exit 1
@@ -506,16 +517,32 @@ jobs:
           # occupancy omitted/null: ingest persists the event only; avoids overwriting live occupancy snapshot.
           PAYLOAD="$(printf '{"sent_at":%s,"events":[{"event_id":"%s","event_type":"ci_deploy_smoke","timestamp":%s,"mode":"live","evidence":"observed","payload":{"source":"github-actions"}}],"occupancy":null}' \
             "${TS}" "${EVENT_ID}" "${TS}")"
-          code="$(curl -sS -o /tmp/ingest.json -w "%{http_code}" --max-time 45 \
-            -X POST "https://${FQDN}/api/v1/ingest/events" \
-            -H "Content-Type: application/json" \
-            -H "X-API-Key: ${SMOKE_API_KEY}" \
-            -d "${PAYLOAD}" || true)"
-          echo "ingest HTTP ${code} event_id=${EVENT_ID}"
-          head -c 1000 /tmp/ingest.json || true
-          echo
-          if [ "${code}" != "200" ]; then
-            echo "Authenticated ingest smoke failed"
+          ok=0
+          for i in $(seq 1 12); do
+            code="$(curl -sS -o /tmp/ingest.json -w "%{http_code}" --max-time 60 \
+              -X POST "https://${FQDN}/api/v1/ingest/events" \
+              -H "Content-Type: application/json" \
+              -H "X-API-Key: ${SMOKE_API_KEY}" \
+              -d "${PAYLOAD}" || true)"
+            echo "ingest attempt ${i}: HTTP ${code} event_id=${EVENT_ID}"
+            head -c 1000 /tmp/ingest.json || true
+            echo
+            if [ "${code}" = "200" ]; then
+              ok=1
+              break
+            fi
+            if [ "${code}" = "401" ] || [ "${code}" = "403" ]; then
+              echo "Authenticated ingest rejected (check SMOKE_API_KEY); not retrying"
+              exit 1
+            fi
+            if ! http_retryable "${code}"; then
+              echo "Authenticated ingest smoke failed with non-retryable status ${code}"
+              exit 1
+            fi
+            sleep 10
+          done
+          if [ "${ok}" != "1" ]; then
+            echo "Authenticated ingest smoke failed after cold-start retries"
             exit 1
           fi
 
@@ -531,6 +558,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          http_retryable() {
+            case "$1" in
+              000|408|425|429|500|502|503|504) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
           echo "status=not_started" >> "${GITHUB_OUTPUT}"
           if [ -z "${PREV_IMAGE}" ] || [ "${PREV_IMAGE}" = "null" ]; then
             echo "No previous image recorded; cannot rollback"
@@ -547,7 +580,7 @@ jobs:
             --output none
           echo "status=submitted" >> "${GITHUB_OUTPUT}"
 
-          DEADLINE=$((SECONDS + 300))
+          DEADLINE=$((SECONDS + 420))
           while [ "${SECONDS}" -lt "${DEADLINE}" ]; do
             ACTIVE_IMAGE="$(az containerapp show \
               -n "${AZURE_CONTAINER_APP}" \
@@ -557,90 +590,59 @@ jobs:
               -n "${AZURE_CONTAINER_APP}" \
               -g "${AZURE_RESOURCE_GROUP}" \
               --query "properties.latestReadyRevisionName" -o tsv)"
-            RUNNING="$(az containerapp show \
+            APP_STATUS="$(az containerapp show \
               -n "${AZURE_CONTAINER_APP}" \
               -g "${AZURE_RESOURCE_GROUP}" \
               --query "properties.runningStatus" -o tsv)"
-            READY_IMAGE=""
-            if [ -n "${READY_REV}" ] && [ "${READY_REV}" != "null" ]; then
-              set +e
-              READY_IMAGE="$(az containerapp revision show \
-                -n "${AZURE_CONTAINER_APP}" \
-                -g "${AZURE_RESOURCE_GROUP}" \
-                --revision "${READY_REV}" \
-                --query "properties.template.containers[0].image" -o tsv 2>/tmp/rb_rev.err)"
-              rb_rev_rc=$?
-              set -e
-              if [ "${rb_rev_rc}" -ne 0 ]; then
-                echo "rollback revision show failed; retrying"
-                sleep 10
-                continue
-              fi
-            fi
 
-            set +e
-            WEIGHT="$(az containerapp ingress traffic show \
-              -n "${AZURE_CONTAINER_APP}" \
-              -g "${AZURE_RESOURCE_GROUP}" \
-              --query "[?revisionName=='${READY_REV}'].weight | [0]" -o tsv 2>/tmp/rb_traffic.err)"
-            weight_rc=$?
-            OTHER_WEIGHT="$(az containerapp ingress traffic show \
-              -n "${AZURE_CONTAINER_APP}" \
-              -g "${AZURE_RESOURCE_GROUP}" \
-              --query "sum([?revisionName!='${READY_REV}'].weight)" -o tsv 2>/tmp/rb_traffic_other.err)"
-            other_rc=$?
-            set -e
-            if [ "${weight_rc}" -ne 0 ] || [ "${other_rc}" -ne 0 ]; then
-              echo "rollback traffic query failed (fail-closed); retrying"
+            if [ -z "${READY_REV}" ] || [ "${READY_REV}" = "null" ]; then
               sleep 10
               continue
             fi
-            WEIGHT_NUM="${WEIGHT:-0}"
-            OTHER_NUM="${OTHER_WEIGHT:-0}"
-            if [ "${WEIGHT_NUM}" = "null" ] || [ -z "${WEIGHT}" ]; then
-              WEIGHT_NUM=0
+
+            set +e
+            REV_JSON="$(az containerapp revision show \
+              -n "${AZURE_CONTAINER_APP}" \
+              -g "${AZURE_RESOURCE_GROUP}" \
+              --revision "${READY_REV}" -o json 2>/tmp/rb_rev.err)"
+            rb_rev_rc=$?
+            set -e
+            if [ "${rb_rev_rc}" -ne 0 ]; then
+              echo "rollback revision show failed; retrying"
+              sleep 10
+              continue
             fi
-            if [ "${OTHER_NUM}" = "null" ] || [ -z "${OTHER_WEIGHT}" ]; then
-              OTHER_NUM=0
-            fi
-            echo "rollback check template=${ACTIVE_IMAGE} ready=${READY_REV} rev_image=${READY_IMAGE} running=${RUNNING} weight=${WEIGHT_NUM} other=${OTHER_NUM}"
+
+            READY_IMAGE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"]["template"]["containers"][0]["image"])')"
+            REV_ACTIVE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(str(d["properties"].get("active", False)).lower())')"
+            REV_FQDN="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("fqdn") or "")')"
+            REV_STATE="$(printf '%s' "${REV_JSON}" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["properties"].get("runningState") or "")')"
+
+            echo "rollback check template=${ACTIVE_IMAGE} ready=${READY_REV} rev_image=${READY_IMAGE} active=${REV_ACTIVE} state=${REV_STATE} app=${APP_STATUS} rev_fqdn=${REV_FQDN}"
+
             if [ "${ACTIVE_IMAGE}" = "${PREV_IMAGE}" ] \
               && [ "${READY_IMAGE}" = "${PREV_IMAGE}" ] \
-              && [ "${RUNNING}" = "Running" ]; then
-              if [ "${WEIGHT_NUM}" -ne 100 ] || [ "${OTHER_NUM}" -ne 0 ]; then
-                echo "Shifting 100% production traffic to rollback revision ${READY_REV}"
-                set +e
-                az containerapp ingress traffic set \
-                  -n "${AZURE_CONTAINER_APP}" \
-                  -g "${AZURE_RESOURCE_GROUP}" \
-                  --revision-weight "${READY_REV}=100" \
-                  --output none 2>/tmp/rb_traffic_set.err
-                set_rc=$?
-                set -e
-                if [ "${set_rc}" -ne 0 ]; then
-                  echo "rollback traffic set failed; retrying"
-                  head -c 500 /tmp/rb_traffic_set.err || true
-                  echo
-                fi
-                sleep 10
-                continue
-              fi
-              REV_HOST="${READY_REV}.${FQDN#*.}"
-              rev_code="$(curl -sS -o /tmp/rollback_rev_health.json -w "%{http_code}" --max-time 45 \
-                "https://${REV_HOST}/api/v1/health" || true)"
-              prod_code="$(curl -sS -o /tmp/rollback_health.json -w "%{http_code}" --max-time 45 \
+              && [ "${REV_ACTIVE}" = "true" ] \
+              && [ -n "${REV_FQDN}" ] \
+              && [ "${APP_STATUS}" = "Running" ]; then
+              rev_code="$(curl -sS -o /tmp/rollback_rev_health.json -w "%{http_code}" --max-time 60 \
+                "https://${REV_FQDN}/api/v1/health" || true)"
+              prod_code="$(curl -sS -o /tmp/rollback_health.json -w "%{http_code}" --max-time 60 \
                 "https://${FQDN}/api/v1/health" || true)"
               echo "rollback revision HTTP ${rev_code}; production HTTP ${prod_code}"
               if [ "${rev_code}" = "200" ] && [ "${prod_code}" = "200" ]; then
                 echo "status=confirmed" >> "${GITHUB_OUTPUT}"
-                echo "Rollback confirmed: image=${ACTIVE_IMAGE} revision=${READY_REV} traffic=100%"
+                echo "Rollback confirmed: image=${ACTIVE_IMAGE} revision=${READY_REV} (Single mode)"
                 exit 0
+              fi
+              if http_retryable "${rev_code}" || http_retryable "${prod_code}"; then
+                echo "Cold-start / transient during rollback confirmation; retrying"
               fi
             fi
             sleep 10
           done
           echo "status=unconfirmed" >> "${GITHUB_OUTPUT}"
-          echo "Rollback was submitted but 100% traffic / health was not confirmed within timeout"
+          echo "Rollback was submitted but ready revision / health was not confirmed within timeout"
           exit 1
 
   summary:
@@ -658,6 +660,7 @@ jobs:
           PREV_REV: ${{ needs.deploy.outputs.previous_revision }}
           NEW_IMAGE: ${{ needs.deploy.outputs.new_image }}
           NEW_REV: ${{ needs.deploy.outputs.new_revision }}
+          REV_FQDN: ${{ needs.deploy.outputs.revision_fqdn }}
           UPDATE_ATTEMPTED: ${{ needs.deploy.outputs.update_attempted }}
           ROLLBACK_STATUS: ${{ needs.deploy.outputs.rollback_status }}
         shell: bash
@@ -669,5 +672,6 @@ jobs:
           echo "previous_revision=${PREV_REV}"
           echo "new_image=${NEW_IMAGE}"
           echo "new_revision=${NEW_REV}"
+          echo "revision_fqdn=${REV_FQDN}"
           echo "update_attempted=${UPDATE_ATTEMPTED}"
           echo "rollback_status=${ROLLBACK_STATUS}"
