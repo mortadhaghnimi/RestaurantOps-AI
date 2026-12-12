@@ -1,0 +1,2 @@
+run_name,backend,fp16,imgsz,device,torch,cuda,gpu,throughput_fps_wall,inference_ms_avg,inference_ms_p50,inference_ms_p95,inference_ms_p99
+local3050_onnx_onnx_fp32_20261211_213339,onnx,False,416,cuda,2.6.0+cu124,True,NVIDIA GeForce RTX 3050 Ti Laptop GPU,29.57951317001568,27.36532749986509,26.759449996461626,32.95794500154443,37.78010499656371

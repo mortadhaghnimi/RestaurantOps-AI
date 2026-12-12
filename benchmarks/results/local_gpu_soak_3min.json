@@ -1,0 +1,84 @@
+{
+  "duration_seconds": 180.08774030000495,
+  "requested_minutes": 3.0,
+  "frames": 8886,
+  "errors": 0,
+  "throughput_fps": 49.342614800968526,
+  "inference_ms_avg": 14.3291099599679,
+  "inference_ms_p50": 13.617399999930058,
+  "inference_ms_p95": 19.83687000029023,
+  "inference_ms_p99": 24.91530599727414,
+  "device_resolved": "cuda",
+  "precision": "fp16",
+  "imgsz": 416,
+  "fp16": true,
+  "hardware": {
+    "torch": {
+      "torch_version": "2.6.0+cu124",
+      "cuda_available": true,
+      "cuda_device_name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+      "cuda_capability": "8.6",
+      "vram_total_mb": 4095.5,
+      "platform": "Windows-11-10.0.26300-SP0"
+    },
+    "nvidia_smi": {
+      "name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+      "driver_version": "610.91",
+      "gpu_util_pct": 50.0,
+      "vram_used_mb": 250.0,
+      "vram_total_mb": 4096.0
+    },
+    "python": "3.12.10",
+    "machine": "AMD64"
+  },
+  "samples": [
+    {
+      "t": 60.00237900000502,
+      "frames": 2693,
+      "errors": 0,
+      "inference_ms_p95": 26.53919999866048,
+      "nvidia_smi": {
+        "name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+        "driver_version": "610.91",
+        "gpu_util_pct": 29.0,
+        "vram_used_mb": 258.0,
+        "vram_total_mb": 4096.0
+      },
+      "process_rss_mb": 139.59375,
+      "rss_delta_mb": -895.40234375
+    },
+    {
+      "t": 120.00974359999964,
+      "frames": 5813,
+      "errors": 0,
+      "inference_ms_p95": 20.11915500333999,
+      "nvidia_smi": {
+        "name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+        "driver_version": "610.91",
+        "gpu_util_pct": 30.0,
+        "vram_used_mb": 250.0,
+        "vram_total_mb": 4096.0
+      },
+      "process_rss_mb": 106.75390625,
+      "rss_delta_mb": -928.2421875
+    },
+    {
+      "t": 180.01478979999956,
+      "frames": 8886,
+      "errors": 0,
+      "inference_ms_p95": 19.83687000029023,
+      "nvidia_smi": {
+        "name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+        "driver_version": "610.91",
+        "gpu_util_pct": 50.0,
+        "vram_used_mb": 250.0,
+        "vram_total_mb": 4096.0
+      },
+      "process_rss_mb": 104.6796875,
+      "rss_delta_mb": -930.31640625
+    }
+  ],
+  "rss0_mb": 1034.99609375,
+  "claim_limit": "Limited-duration soak \u2014 not 24/7 production certification",
+  "detector_path": "yolo_actual"
+}

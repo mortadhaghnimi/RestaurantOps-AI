@@ -1,0 +1,76 @@
+# Zone layout for laptop webcam (normalized 0–1).
+# Edit this file only — no source changes required.
+# zone_type: table | entrance | waiting | service
+# counts_for_occupancy: only true for dining tables (default for type=table).
+
+floor_plan:
+  name: Live Camera Floor
+  image_width: 640
+  image_height: 480
+  description: Calibrate polygons to your camera view of the restaurant floor.
+
+zones:
+  - id: T1
+    label: Table 1
+    zone_type: table
+    capacity: 2
+    counts_for_occupancy: true
+    polygon:
+      - [0.02, 0.35]
+      - [0.32, 0.35]
+      - [0.32, 0.72]
+      - [0.02, 0.72]
+  - id: T2
+    label: Table 2
+    zone_type: table
+    capacity: 2
+    counts_for_occupancy: true
+    polygon:
+      - [0.34, 0.35]
+      - [0.66, 0.35]
+      - [0.66, 0.72]
+      - [0.34, 0.72]
+  - id: T3
+    label: Table 3
+    zone_type: table
+    capacity: 4
+    counts_for_occupancy: true
+    polygon:
+      - [0.68, 0.35]
+      - [0.98, 0.35]
+      - [0.98, 0.72]
+      - [0.68, 0.72]
+  - id: T4
+    label: Table 4
+    zone_type: table
+    capacity: 4
+    counts_for_occupancy: true
+    polygon:
+      - [0.10, 0.74]
+      - [0.50, 0.74]
+      - [0.50, 0.98]
+      - [0.10, 0.98]
+  - id: T5
+    label: Table 5
+    zone_type: table
+    capacity: 2
+    counts_for_occupancy: true
+    polygon:
+      - [0.52, 0.74]
+      - [0.90, 0.74]
+      - [0.90, 0.98]
+      - [0.52, 0.98]
+  - id: ENT
+    label: Entrance
+    zone_type: entrance
+    capacity: 0
+    counts_for_occupancy: false
+    polygon:
+      - [0.70, 0.05]
+      - [0.98, 0.05]
+      - [0.98, 0.30]
+      - [0.70, 0.30]
+
+# Backward-compatible alias (optional). Prefer `zones` above.
+tables: []
+regions_of_interest: []

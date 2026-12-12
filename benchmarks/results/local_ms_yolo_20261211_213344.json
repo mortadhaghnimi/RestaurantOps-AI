@@ -1,0 +1,358 @@
+{
+  "hardware": {
+    "torch": {
+      "torch_version": "2.6.0+cu124",
+      "cuda_available": true,
+      "cuda_device_name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+      "cuda_capability": "8.6",
+      "vram_total_mb": 4095.5,
+      "platform": "Windows-11-10.0.26300-SP0"
+    },
+    "nvidia_smi": {
+      "name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+      "driver_version": "610.91",
+      "gpu_util_pct": 30.0,
+      "vram_used_mb": 126.0,
+      "vram_total_mb": 4096.0
+    },
+    "python": "3.12.10",
+    "machine": "AMD64"
+  },
+  "runs": [
+    {
+      "summary": {
+        "num_streams": 1,
+        "workers": 1,
+        "queue_size": 4,
+        "use_yolo": true,
+        "simulated_sources": true,
+        "batch_size": 1,
+        "frames_processed_total": 694,
+        "frames_dropped_total": 2,
+        "errors_total": 0,
+        "inference_ms_p95_all": 22.186624999449123,
+        "streams": {
+          "stream-00": {
+            "stream_id": "stream-00",
+            "frames_submitted": 700,
+            "frames_processed": 694,
+            "frames_dropped": 2,
+            "errors": 0,
+            "inference_ms_avg": 16.983970799978124,
+            "inference_ms_p50": 16.169549999176525,
+            "inference_ms_p95": 22.24263999523827,
+            "inference_ms_p99": 29.23846499892533,
+            "e2e_ms_avg": 17.07167060021311,
+            "e2e_ms_p95": 22.345844999654215
+          }
+        }
+      },
+      "row": {
+        "stamp": "20261211_213344",
+        "num_streams": 1,
+        "seconds": 12.0,
+        "wall_seconds": 12.063447199994698,
+        "use_yolo": true,
+        "device": "cuda",
+        "fp16": true,
+        "workers": 1,
+        "queue_size": 4,
+        "frames_processed_total": 694,
+        "frames_dropped_total": 2,
+        "errors_total": 0,
+        "aggregate_fps": 57.52916131636942,
+        "per_stream_fps": 57.52916131636942,
+        "inference_ms_p95_all": 22.186624999449123,
+        "simulated_sources": true,
+        "gpu": "NVIDIA GeForce RTX 3050 Ti Laptop GPU"
+      }
+    },
+    {
+      "summary": {
+        "num_streams": 2,
+        "workers": 1,
+        "queue_size": 4,
+        "use_yolo": true,
+        "simulated_sources": true,
+        "batch_size": 1,
+        "frames_processed_total": 471,
+        "frames_dropped_total": 22,
+        "errors_total": 0,
+        "inference_ms_p95_all": 42.32219999903464,
+        "streams": {
+          "stream-00": {
+            "stream_id": "stream-00",
+            "frames_submitted": 257,
+            "frames_processed": 236,
+            "frames_dropped": 17,
+            "errors": 0,
+            "inference_ms_avg": 25.059605508277407,
+            "inference_ms_p50": 22.11850000094273,
+            "inference_ms_p95": 43.18342499936989,
+            "inference_ms_p99": 60.36809500146774,
+            "e2e_ms_avg": 25.21152669516781,
+            "e2e_ms_p95": 43.31462499976624
+          },
+          "stream-01": {
+            "stream_id": "stream-01",
+            "frames_submitted": 244,
+            "frames_processed": 235,
+            "frames_dropped": 5,
+            "errors": 0,
+            "inference_ms_avg": 25.38148723397171,
+            "inference_ms_p50": 23.431000001437496,
+            "inference_ms_p95": 40.810490000148995,
+            "inference_ms_p99": 57.99230199641895,
+            "e2e_ms_avg": 25.51107489345397,
+            "e2e_ms_p95": 40.90795999945839
+          }
+        }
+      },
+      "row": {
+        "stamp": "20261211_213344",
+        "num_streams": 2,
+        "seconds": 12.0,
+        "wall_seconds": 12.07528309999907,
+        "use_yolo": true,
+        "device": "cuda",
+        "fp16": true,
+        "workers": 1,
+        "queue_size": 4,
+        "frames_processed_total": 471,
+        "frames_dropped_total": 22,
+        "errors_total": 0,
+        "aggregate_fps": 39.00529669569704,
+        "per_stream_fps": 19.50264834784852,
+        "inference_ms_p95_all": 42.32219999903464,
+        "simulated_sources": true,
+        "gpu": "NVIDIA GeForce RTX 3050 Ti Laptop GPU"
+      }
+    },
+    {
+      "summary": {
+        "num_streams": 4,
+        "workers": 1,
+        "queue_size": 4,
+        "use_yolo": true,
+        "simulated_sources": true,
+        "batch_size": 1,
+        "frames_processed_total": 483,
+        "frames_dropped_total": 426,
+        "errors_total": 0,
+        "inference_ms_p95_all": 35.67682000284549,
+        "streams": {
+          "stream-00": {
+            "stream_id": "stream-00",
+            "frames_submitted": 230,
+            "frames_processed": 120,
+            "frames_dropped": 106,
+            "errors": 0,
+            "inference_ms_avg": 23.523524166557763,
+            "inference_ms_p50": 22.05714999945485,
+            "inference_ms_p95": 34.61292999563739,
+            "inference_ms_p99": 41.07142500462942,
+            "e2e_ms_avg": 23.636064166627573,
+            "e2e_ms_p95": 34.729239999796846
+          },
+          "stream-01": {
+            "stream_id": "stream-01",
+            "frames_submitted": 233,
+            "frames_processed": 121,
+            "frames_dropped": 108,
+            "errors": 0,
+            "inference_ms_avg": 25.884523140511877,
+            "inference_ms_p50": 23.654200005694292,
+            "inference_ms_p95": 37.795899996126536,
+            "inference_ms_p99": 56.28429999778745,
+            "e2e_ms_avg": 25.9882735535488,
+            "e2e_ms_p95": 37.90559999470133
+          },
+          "stream-02": {
+            "stream_id": "stream-02",
+            "frames_submitted": 236,
+            "frames_processed": 121,
+            "frames_dropped": 111,
+            "errors": 0,
+            "inference_ms_avg": 24.656147933959545,
+            "inference_ms_p50": 22.93680000002496,
+            "inference_ms_p95": 35.395700004301034,
+            "inference_ms_p99": 48.46591999958036,
+            "e2e_ms_avg": 24.77776694189938,
+            "e2e_ms_p95": 35.50149999500718
+          },
+          "stream-03": {
+            "stream_id": "stream-03",
+            "frames_submitted": 226,
+            "frames_processed": 121,
+            "frames_dropped": 101,
+            "errors": 0,
+            "inference_ms_avg": 24.15387851239253,
+            "inference_ms_p50": 23.144200000388082,
+            "inference_ms_p95": 33.20990000065649,
+            "inference_ms_p99": 40.220239995687734,
+            "e2e_ms_avg": 24.265386776451198,
+            "e2e_ms_p95": 33.399600004486274
+          }
+        }
+      },
+      "row": {
+        "stamp": "20261211_213344",
+        "num_streams": 4,
+        "seconds": 12.0,
+        "wall_seconds": 12.103982799999358,
+        "use_yolo": true,
+        "device": "cuda",
+        "fp16": true,
+        "workers": 1,
+        "queue_size": 4,
+        "frames_processed_total": 483,
+        "frames_dropped_total": 426,
+        "errors_total": 0,
+        "aggregate_fps": 39.904220617367834,
+        "per_stream_fps": 9.976055154341958,
+        "inference_ms_p95_all": 35.67682000284549,
+        "simulated_sources": true,
+        "gpu": "NVIDIA GeForce RTX 3050 Ti Laptop GPU"
+      }
+    },
+    {
+      "summary": {
+        "num_streams": 8,
+        "workers": 1,
+        "queue_size": 4,
+        "use_yolo": true,
+        "simulated_sources": true,
+        "batch_size": 1,
+        "frames_processed_total": 451,
+        "frames_dropped_total": 911,
+        "errors_total": 0,
+        "inference_ms_p95_all": 37.92270000121789,
+        "streams": {
+          "stream-00": {
+            "stream_id": "stream-00",
+            "frames_submitted": 174,
+            "frames_processed": 56,
+            "frames_dropped": 114,
+            "errors": 0,
+            "inference_ms_avg": 25.952112499648397,
+            "inference_ms_p50": 25.046750000910833,
+            "inference_ms_p95": 38.860274999024114,
+            "inference_ms_p99": 43.553900000551955,
+            "e2e_ms_avg": 26.044585714641602,
+            "e2e_ms_p95": 38.94790000413195
+          },
+          "stream-01": {
+            "stream_id": "stream-01",
+            "frames_submitted": 175,
+            "frames_processed": 56,
+            "frames_dropped": 115,
+            "errors": 0,
+            "inference_ms_avg": 25.081421429344378,
+            "inference_ms_p50": 24.57154999865452,
+            "inference_ms_p95": 36.11142500267306,
+            "inference_ms_p99": 42.00262999947884,
+            "e2e_ms_avg": 25.16651428595651,
+            "e2e_ms_p95": 36.194199998135446
+          },
+          "stream-02": {
+            "stream_id": "stream-02",
+            "frames_submitted": 176,
+            "frames_processed": 57,
+            "frames_dropped": 115,
+            "errors": 0,
+            "inference_ms_avg": 29.273845613811556,
+            "inference_ms_p50": 25.212499996996485,
+            "inference_ms_p95": 38.17351999896345,
+            "inference_ms_p99": 112.43380400206634,
+            "e2e_ms_avg": 29.366178947639767,
+            "e2e_ms_p95": 38.25337999587645
+          },
+          "stream-03": {
+            "stream_id": "stream-03",
+            "frames_submitted": 176,
+            "frames_processed": 57,
+            "frames_dropped": 115,
+            "errors": 0,
+            "inference_ms_avg": 26.605791227586707,
+            "inference_ms_p50": 26.531499999691732,
+            "inference_ms_p95": 38.36708000017097,
+            "inference_ms_p99": 43.23176799982319,
+            "e2e_ms_avg": 26.691615789068717,
+            "e2e_ms_p95": 38.43951999588171
+          },
+          "stream-04": {
+            "stream_id": "stream-04",
+            "frames_submitted": 172,
+            "frames_processed": 57,
+            "frames_dropped": 111,
+            "errors": 0,
+            "inference_ms_avg": 26.898952631183835,
+            "inference_ms_p50": 27.346499999111984,
+            "inference_ms_p95": 37.23038000171073,
+            "inference_ms_p99": 38.05880000028992,
+            "e2e_ms_avg": 26.98119824523466,
+            "e2e_ms_p95": 37.29801999870688
+          },
+          "stream-05": {
+            "stream_id": "stream-05",
+            "frames_submitted": 175,
+            "frames_processed": 56,
+            "frames_dropped": 115,
+            "errors": 0,
+            "inference_ms_avg": 24.447724999455595,
+            "inference_ms_p50": 23.97304999976768,
+            "inference_ms_p95": 34.96450000238838,
+            "inference_ms_p99": 41.33187499974156,
+            "e2e_ms_avg": 24.535155357105914,
+            "e2e_ms_p95": 35.04577500098094
+          },
+          "stream-06": {
+            "stream_id": "stream-06",
+            "frames_submitted": 173,
+            "frames_processed": 56,
+            "frames_dropped": 113,
+            "errors": 0,
+            "inference_ms_avg": 24.90123214309798,
+            "inference_ms_p50": 23.596099999849685,
+            "inference_ms_p95": 37.932125000224914,
+            "inference_ms_p99": 39.86358500005736,
+            "e2e_ms_avg": 24.98550892791432,
+            "e2e_ms_p95": 38.04425000271294
+          },
+          "stream-07": {
+            "stream_id": "stream-07",
+            "frames_submitted": 173,
+            "frames_processed": 56,
+            "frames_dropped": 113,
+            "errors": 0,
+            "inference_ms_avg": 27.595305357083685,
+            "inference_ms_p50": 28.057399998942856,
+            "inference_ms_p95": 39.93587499644491,
+            "inference_ms_p99": 48.688325004332036,
+            "e2e_ms_avg": 27.67787321434818,
+            "e2e_ms_p95": 40.03882500001055
+          }
+        }
+      },
+      "row": {
+        "stamp": "20261211_213344",
+        "num_streams": 8,
+        "seconds": 12.0,
+        "wall_seconds": 12.144952000002377,
+        "use_yolo": true,
+        "device": "cuda",
+        "fp16": true,
+        "workers": 1,
+        "queue_size": 4,
+        "frames_processed_total": 451,
+        "frames_dropped_total": 911,
+        "errors_total": 0,
+        "aggregate_fps": 37.13477006742487,
+        "per_stream_fps": 4.641846258428108,
+        "inference_ms_p95_all": 37.92270000121789,
+        "simulated_sources": true,
+        "gpu": "NVIDIA GeForce RTX 3050 Ti Laptop GPU"
+      }
+    }
+  ]
+}

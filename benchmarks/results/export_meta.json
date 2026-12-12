@@ -1,0 +1,6 @@
+{
+  "weights": "data/models/yolov8n.pt",
+  "imgsz": 416,
+  "onnx": "data/models/yolov8n.onnx",
+  "onnx_copy_error": null
+}

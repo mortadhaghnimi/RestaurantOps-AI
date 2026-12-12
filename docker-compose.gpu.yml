@@ -1,0 +1,15 @@
+# Optional GPU overlay — use only when NVIDIA Container Toolkit is available.
+# Local CUDA inference is preferred on the host (.venv-cuda).
+# Usage: docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+services:
+  api:
+    environment:
+      INFERENCE_DEVICE: cuda
+      SYNTHETIC_DEMO: "false"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

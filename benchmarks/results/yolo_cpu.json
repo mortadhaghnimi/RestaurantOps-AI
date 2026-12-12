@@ -1,0 +1,42 @@
+{
+  "timestamp": 1797040858.467938,
+  "mode": "simulated",
+  "detector": "yolo",
+  "device_requested": "cpu",
+  "imgsz": 416,
+  "max_frames": 60,
+  "insights": 60,
+  "wall_seconds": 6.126013000000967,
+  "throughput_fps_wall": 9.794298510301974,
+  "metrics": {
+    "frames_processed": 60,
+    "frames_skipped": 0,
+    "frames_from_camera": 60,
+    "camera_fps": 18.97144228787732,
+    "processed_fps": 18.903717694627296,
+    "fps": 18.903717694627296,
+    "inference_ms_avg": 83.31874833311304,
+    "inference_ms_p95": 41.55006999571924,
+    "e2e_ms_avg": 83.43222500019085,
+    "e2e_ms_p95": 41.66302500052552
+  },
+  "system": {
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 140 Stepping 1, GenuineIntel",
+    "cpu_percent": 75.9,
+    "ram_used_mb": 15201.41015625,
+    "ram_total_mb": 16129.9921875,
+    "process_rss_mb": 374.15234375
+  },
+  "gpu": {
+    "name": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+    "gpu_util_pct": 33.0,
+    "vram_used_mb": 134.0,
+    "vram_total_mb": 4096.0
+  },
+  "note": "Synthetic GT detections measure event/tracking throughput, not detector accuracy. Use --yolo for YOLO latency on synthetic frames (no person-accuracy claim).",
+  "unavailable": {
+    "tracking_id_switches": "No annotated MOT sequence in repo",
+    "occupancy_precision_recall": "No labeled occupancy dataset in repo"
+  }
+}

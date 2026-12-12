@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars locally — never commit real secrets.
+enable_provisioning = false
+location             = "canadacentral"
+project_name         = "restoai"
+api_image            = "restoai27wucr.azurecr.io/restaurantops-api:slim"
+api_key              = "replace-with-strong-secret"

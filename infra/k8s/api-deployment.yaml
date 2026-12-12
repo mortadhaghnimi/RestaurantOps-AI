@@ -1,0 +1,93 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: resto-api-config
+  namespace: restaurantops
+data:
+  APP_ENV: "production"
+  SYNTHETIC_DEMO: "true"
+  DEFAULT_VIDEO_SOURCE: "none"
+  INFERENCE_DEVICE: "cpu"
+  CORS_ORIGINS: "*"
+  PROMETHEUS_ENABLED: "true"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: resto-api-secrets
+  namespace: restaurantops
+type: Opaque
+stringData:
+  API_KEY: "dev-api-key-change-me"
+  JWT_SECRET: "dev-jwt-secret-change-me"
+  DATABASE_URL: "sqlite:////data/restaurantops.db"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: resto-api
+  namespace: restaurantops
+  labels:
+    app: resto-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: resto-api
+  strategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app: resto-api
+    spec:
+      containers:
+        - name: api
+          image: restaurantops-api:slim
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: resto-api-config
+            - secretRef:
+                name: resto-api-secrets
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: 8000
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "1Gi"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: resto-api
+  namespace: restaurantops
+spec:
+  selector:
+    app: resto-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8000
+  type: ClusterIP

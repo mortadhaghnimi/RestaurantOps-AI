@@ -1,0 +1,70 @@
+# Default runtime configuration for RestaurantOps AI
+# Observable vs inferred: see docs/architecture.md
+
+system:
+  name: RestaurantOps
+  mode: live  # live | simulated | historical — pipeline sets simulated only for synthetic source
+  timezone: America/Toronto
+  # Zone layout is config-only (no code edits): configs/tables_webcam.yaml
+
+inference:
+  model_name: yolov8n.pt
+  model_path: data/models/yolov8n.pt
+  device: auto          # auto | cpu | cuda
+  imgsz: 416            # 416 keeps RTX 3050 Ti 4GB comfortable
+  conf_threshold: 0.30
+  iou_threshold: 0.45
+  classes: [0]          # COCO person class only
+  frame_stride: 1       # 1 = every frame (smoother live video)
+  max_det: 50
+  half: true            # FP16 on CUDA when available; ignored on CPU
+  backend: pytorch      # pytorch | onnx
+  onnx_path: data/models/yolov8n.onnx
+
+tracking:
+  algorithm: iou_greedy_coast  # IoU + constant-velocity coasting
+  track_thresh: 0.25
+  match_thresh: 0.25
+  track_buffer: 45
+  min_hits: 2
+  coast_emit_frames: 3
+
+tables:
+  config_path: configs/tables_webcam.yaml
+  occupancy_iou_threshold: 0.12   # person bbox ∩ table ROI
+  occupied_confirm_frames: 2      # hysteresis (faster for live cam)
+  vacant_confirm_frames: 6
+  cleaning_candidate_idle_seconds: 45  # INFERRED, not confirmed dirty
+
+events:
+  emit_occupancy_changes: true
+  emit_turnover: true
+  emit_cleaning_candidates: true
+  min_dwell_seconds_for_turnover: 60
+
+privacy:
+  anonymous_track_ids: true
+  store_raw_video: false
+  face_recognition: false
+  biometric_id: false
+  track_id_ttl_seconds: 3600
+  event_retention_days: 90
+
+alerts:
+  high_occupancy_pct: 85
+  long_wait_seconds: 600
+  cleaning_candidate_age_seconds: 120
+  inference_latency_ms_p95: 200
+
+video:
+  source: webcam        # webcam | synthetic | file | rtsp
+  path: null
+  webcam_index: 0
+  rtsp_url: null
+  reconnect_retries: 5
+  reconnect_delay_seconds: 2.0
+  target_fps: 15
+
+dashboard:
+  refresh_ms: 2000
+  distinguish_modes: true

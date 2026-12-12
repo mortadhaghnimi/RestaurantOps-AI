@@ -1,0 +1,12 @@
+{
+  "dataset": "synthetic_controlled_occupancy",
+  "frames": 100,
+  "tp": 100,
+  "fp": 0,
+  "fn": 0,
+  "tn": 400,
+  "precision": 1.0,
+  "recall": 1.0,
+  "f1": 1.0,
+  "caveat": "Uses synthetic GT boxes/footpoints \u2014 NOT webcam/YOLO detection accuracy. Do not cite as real CCTV mAP."
+}

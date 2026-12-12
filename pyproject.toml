@@ -1,0 +1,77 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "restaurantops"
+version = "0.1.0"
+description = "Real-time restaurant operational intelligence with edge CV and MLOps"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+authors = [{ name = "RestaurantOps Contributors" }]
+keywords = ["computer-vision", "mlops", "restaurant", "yolo", "fastapi"]
+dependencies = [
+  "fastapi>=0.115.0",
+  "uvicorn[standard]>=0.32.0",
+  "sqlalchemy>=2.0.36",
+  "psycopg[binary]>=3.2.3",
+  "alembic>=1.14.0",
+  "pydantic>=2.10.0",
+  "pydantic-settings>=2.6.0",
+  "python-dotenv>=1.0.1",
+  "pyyaml>=6.0.2",
+  "numpy>=1.26.0,<2.2.0",
+  "opencv-python-headless>=4.10.0",
+  "ultralytics>=8.3.0",
+  "httpx>=0.28.0",
+  "prometheus-client>=0.21.0",
+  "python-jose[cryptography]>=3.3.0",
+  "passlib[bcrypt]>=1.7.4",
+  "orjson>=3.10.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.0",
+  "pytest-asyncio>=0.24.0",
+  "pytest-cov>=6.0.0",
+  "ruff>=0.8.0",
+  "httpx>=0.28.0",
+]
+mlops = [
+  "mlflow>=2.18.0",
+]
+onnx = [
+  "onnx>=1.17.0",
+  "onnxruntime>=1.20.0",
+]
+gpu = [
+  # Install torch with CUDA from pytorch.org separately on Windows.
+  # See docs/setup-windows.md
+]
+
+[project.scripts]
+restaurantops-api = "restaurantops.api.main:run"
+restaurantops-infer = "restaurantops.cv.cli:main"
+restaurantops-demo = "restaurantops.synthetic.demo_generator:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = [
+  "E501",  # line length — readability over hard wrap in CV/API modules
+  "UP042", # keep str, Enum for broader Python 3.11 compatibility in examples
+]

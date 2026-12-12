@@ -1,0 +1,2 @@
+run_name,backend,fp16,imgsz,device,torch,cuda,gpu,throughput_fps_wall,inference_ms_avg,inference_ms_p50,inference_ms_p95,inference_ms_p99
+local_cpu_fp32_pytorch_fp32_20261211_213215,pytorch,False,416,cpu,2.6.0+cu124,True,NVIDIA GeForce RTX 3050 Ti Laptop GPU,31.539496438251582,26.1974983340527,25.213800003257347,29.717145004542544,39.40546899939356

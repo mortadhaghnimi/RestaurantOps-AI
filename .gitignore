@@ -1,0 +1,100 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+.venv-cuda/
+.venv-hpc/
+venv/
+env/
+*.egg-info/
+.eggs/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Environment & secrets (never publish)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+.azure-deploy.json
+.azure-policy.json
+.azure-budget.json
+.azure-containerapp.json
+.azure-*.json
+
+# Models & large artifacts (download at runtime / locally)
+data/models/*.pt
+data/models/*.onnx
+data/models/*.engine
+*.pt
+*.onnx
+!data/models/.gitkeep
+
+# Video / media
+data/samples/*.mp4
+data/samples/*.avi
+data/samples/*.mkv
+!data/samples/.gitkeep
+!data/samples/README.md
+
+# Runtime / local DB / edge buffers
+data/*.db
+data/*.sqlite3
+data/edge_outbox.jsonl
+data/azure_outbox.jsonl
+data/ci_test.db
+data/test_restaurantops.db
+
+# MLflow local tracking
+mlruns/
+mlartifacts/
+
+# Node / dashboard
+dashboard/node_modules/
+dashboard/dist/
+dashboard/.vite/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Docker volumes
+postgres_data/
+
+# Benchmarks — keep measured evidence; ignore ephemeral markers only
+benchmarks/results/_*.json
+benchmarks/results/mlflow_lifecycle.json
+benchmarks/results/ci_*.json
+benchmarks/results/ci_*.csv
+
+# Terraform local state / vars
+infra/terraform/**/.terraform/
+infra/terraform/**/*.tfstate*
+infra/terraform/**/*.tfvars
+!infra/terraform/**/*.tfvars.example
+
+# Logs / local toolchain
+logs/
+*.log
+tools/
+*.zip
+agent-tools/
+
+# Personal resume materials (keep local only)
+RESUME_ACHIEVEMENTS.md
+docs/resume-bullets.md
+

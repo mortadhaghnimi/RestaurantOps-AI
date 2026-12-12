@@ -1,0 +1,20 @@
+flowchart LR
+  subgraph Edge["Edge host (local GPU/CPU)"]
+    SRC["Video / webcam / RTSP / synthetic"]
+    DET["Person detector\n(YOLOv8n or GT)"]
+    TRK["Anonymous IoU tracker"]
+    ROI["Table ROI association"]
+    SM["Temporal state machines"]
+    SRC --> DET --> TRK --> ROI --> SM
+  end
+
+  subgraph Backend["Backend (local or cloud)"]
+    API["FastAPI"]
+    DB[(SQLite / Postgres)]
+    PROM["Prometheus"]
+    UI["Manager dashboard"]
+    SM -->|"events + aggregates only"| API
+    API --> DB
+    API --> PROM
+    API --> UI
+  end
