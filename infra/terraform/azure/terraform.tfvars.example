@@ -3,5 +3,7 @@ enable_provisioning = false
 location             = "canadacentral"
 project_name         = "restoai"
 api_image            = "restoai27wucr.azurecr.io/restaurantops-api:slim"
-api_key              = "replace-with-strong-secret-16+"
-jwt_secret           = "replace-with-strong-jwt-secret-32-chars-min"
+# Provide strong values locally (never commit real secrets).
+# API key: min 16 chars. JWT secret: min 32 chars.
+api_key              = ""
+jwt_secret           = ""
