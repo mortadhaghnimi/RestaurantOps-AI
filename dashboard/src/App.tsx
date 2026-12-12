@@ -47,6 +47,7 @@ export default function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
 
   const refresh = async () => {
     try {
@@ -77,19 +78,38 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  const modeLabel = useMemo(() => {
-    const freshness = occupancy?.data_freshness ?? "unavailable";
-    const mode = occupancy?.mode ?? health?.mode ?? "unknown";
-    return { freshness, mode };
-  }, [occupancy, health]);
+  const pipelineRunning = Boolean(
+    (health?.pipeline as { running?: boolean } | undefined)?.running,
+  );
+  const metrics = health?.metrics ?? {};
+  const fps = Number(metrics.processed_fps ?? metrics.fps ?? 0) || null;
+  const freshness = occupancy?.data_freshness ?? "unavailable";
+
+  const statusDot =
+    !pipelineRunning ? "off" : freshness === "fresh" ? "on" : "warn";
+
+  const selectedTable =
+    occupancy?.tables.find((t) => t.table_id === selectedTableId) ?? null;
 
   const attentionTables =
     occupancy?.tables.filter((t) => t.status === "cleaning_candidate") ?? [];
 
-  const onStart = async (source: "synthetic" | "webcam" = "webcam") => {
+  const tableCount =
+    occupancy?.table_count ??
+    occupancy?.tables.filter((t) => t.counts_for_occupancy !== false).length ??
+    0;
+
+  const statusLabel = useMemo(() => {
+    if (!pipelineRunning) return "Idle";
+    if (freshness === "fresh") return "Live";
+    if (freshness === "stale") return "Warming up";
+    return "Connected";
+  }, [pipelineRunning, freshness]);
+
+  const onStart = async () => {
     setBusy(true);
     try {
-      await api.start(source);
+      await api.start("webcam");
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Start failed");
@@ -97,10 +117,6 @@ export default function App() {
       setBusy(false);
     }
   };
-
-  const pipelineRunning = Boolean(
-    (health?.pipeline as { running?: boolean } | undefined)?.running,
-  );
 
   const onStop = async () => {
     setBusy(true);
@@ -114,32 +130,21 @@ export default function App() {
     }
   };
 
-  const metrics = health?.metrics ?? {};
-  const sourceKind = String(
-    (health?.pipeline as { source_kind?: string } | undefined)?.source_kind ?? "",
-  );
-
   return (
     <div className="app">
       <header className="topbar">
         <div className="brand-block">
           <h1>RestaurantOps</h1>
-          <p>
-            Left: real camera with person tracking. Right: live operations
-            metrics — anonymous IDs only, no facial recognition.
-          </p>
+          <p className="tagline">Live floor occupancy from your camera</p>
         </div>
         <div className="top-actions">
-          <span className="mode-chip">
-            <span className={`mode-dot ${modeLabel.freshness}`} />
-            {sourceKind || modeLabel.mode} · {modeLabel.freshness}
+          <span className="status-pill">
+            <span className={`dot ${statusDot}`} />
+            {statusLabel}
+            {fps != null && pipelineRunning ? ` · ${fps.toFixed(1)} fps` : ""}
           </span>
-          <button
-            className="btn btn-primary"
-            disabled={busy}
-            onClick={() => onStart("webcam")}
-          >
-            Start real camera
+          <button className="btn btn-primary" disabled={busy} onClick={onStart}>
+            Start camera
           </button>
           <button className="btn" disabled={busy} onClick={onStop}>
             Stop
@@ -149,103 +154,133 @@ export default function App() {
 
       {error ? (
         <div className="error">
-          {error}. Close other apps using the webcam, then click{" "}
-          <strong>Start real camera</strong>.
+          {error}. Close other apps using the webcam, then press{" "}
+          <strong>Start camera</strong>.
         </div>
       ) : null}
 
       <div className="workspace">
-        {/* LEFT — real camera */}
-        <section className="panel camera-panel">
-          <h2>Real camera · live tracking</h2>
-          <p className="sub">
-            YOLO person detection + anonymous track IDs (boxes & circles). Table
-            zones show occupied / vacant status. First start may download the
-            model (~6 MB).
-          </p>
-          <LiveVideo running={pipelineRunning} />
-          <div className="legend" style={{ marginTop: 10 }}>
-            <span>
-              <i className="swatch" style={{ background: "#2864ff" }} /> Person
-              track
-            </span>
-            <span>
-              <i className="swatch" style={{ background: "#b7dfd0" }} /> Table
-              occupied
-            </span>
-            <span>
-              <i className="swatch" style={{ background: "#d9e2ea" }} /> Table
-              vacant
-            </span>
+        <section className="camera-stage">
+          <div className="panel">
+            <div className="camera-head">
+              <h2>Floor camera</h2>
+              <span className="camera-meta">anonymous tracks · no faces</span>
+            </div>
+            <LiveVideo
+              running={pipelineRunning}
+              people={occupancy?.person_count ?? 0}
+              occupied={occupancy?.occupied_tables ?? 0}
+              tableCount={tableCount}
+              fps={fps}
+              mode={occupancy?.mode ?? "live"}
+            />
+            <div className="legend-row">
+              <span>
+                <i className="swatch round" style={{ background: "#5b8cff" }} />{" "}
+                Person
+              </span>
+              <span>
+                <i className="swatch" style={{ background: "#5ecf97" }} /> Occupied
+              </span>
+              <span>
+                <i className="swatch" style={{ background: "#7d8f86" }} /> Vacant
+              </span>
+              <span>
+                <i className="swatch" style={{ background: "#e0a35a" }} /> Needs
+                attention
+              </span>
+            </div>
           </div>
         </section>
 
-        {/* RIGHT — ops dashboard */}
-        <aside className="ops-column">
-          <section className="kpi-row kpi-row-compact">
+        <aside className="ops-rail">
+          <div className="kpi-strip">
             <div className="kpi">
               <div className="label">Occupancy</div>
               <div className="value">
                 {(occupancy?.occupancy_pct ?? 0).toFixed(0)}%
               </div>
               <div className="hint">
-                {occupancy?.occupied_tables ?? 0}/
-                {occupancy?.table_count ??
-                  occupancy?.tables.filter((t) => t.counts_for_occupancy !== false)
-                    .length ??
-                  0}{" "}
-                tables · entrance excluded
+                {occupancy?.occupied_tables ?? 0}/{tableCount} tables
               </div>
             </div>
             <div className="kpi">
               <div className="label">People</div>
               <div className="value">{occupancy?.person_count ?? 0}</div>
-              <div className="hint">Anon track IDs</div>
+              <div className="hint">On the floor now</div>
             </div>
             <div className="kpi">
               <div className="label">Attention</div>
               <div className="value">{occupancy?.cleaning_candidates ?? 0}</div>
-              <div className="hint">Inferred only</div>
+              <div className="hint">Tables to check</div>
             </div>
             <div className="kpi">
-              <div className="label">Processed FPS</div>
+              <div className="label">Throughput</div>
               <div className="value">
-                {(metrics.processed_fps ?? metrics.fps) != null
-                  ? Number(metrics.processed_fps ?? metrics.fps).toFixed(1)
-                  : "—"}
+                {fps != null ? fps.toFixed(1) : "—"}
               </div>
               <div className="hint">
-                inf p95{" "}
                 {metrics.inference_ms_p95 != null
-                  ? `${Number(metrics.inference_ms_p95).toFixed(0)}ms`
-                  : "—"}
-                {metrics.camera_fps != null
-                  ? ` · cam ${Number(metrics.camera_fps).toFixed(0)}`
-                  : ""}
+                  ? `p95 ${Number(metrics.inference_ms_p95).toFixed(0)} ms`
+                  : "processed fps"}
               </div>
             </div>
-          </section>
+          </div>
 
           <section className="panel">
-            <h2>{layout?.floor_plan.name ?? "Floor status"}</h2>
-            <p className="sub">Table states from the live camera ROIs.</p>
-            <FloorPlan layout={layout} occupancy={occupancy} />
+            <h2>Floor map</h2>
+            <p className="sub">Click a table for live detail</p>
+            <FloorPlan
+              layout={layout}
+              occupancy={occupancy}
+              selectedId={selectedTableId}
+              onSelect={(id) =>
+                setSelectedTableId((cur) => (cur === id ? null : id))
+              }
+            />
+            {selectedTable ? (
+              <div className="selected-table-card">
+                <strong>{selectedTable.label}</strong>
+                <span>
+                  {selectedTable.status.replace("_", " ")} ·{" "}
+                  {selectedTable.occupant_count} people
+                </span>
+                <span className="meta">
+                  tracks{" "}
+                  {selectedTable.track_ids.length
+                    ? selectedTable.track_ids.join(", ")
+                    : "—"}
+                  {selectedTable.occupied_since
+                    ? ` · since ${fmtTime(selectedTable.occupied_since)}`
+                    : ""}
+                </span>
+              </div>
+            ) : (
+              <div className="muted" style={{ marginTop: 10 }}>
+                Select a table on the map
+              </div>
+            )}
           </section>
 
           <section className="panel">
             <h2>Needs attention</h2>
             <div className="list">
               {attentionTables.length === 0 ? (
-                <div className="muted">No cleaning candidates.</div>
+                <div className="muted">All clear</div>
               ) : (
                 attentionTables.map((t) => (
-                  <div className="list-item" key={t.table_id}>
+                  <div
+                    className="list-item"
+                    key={t.table_id}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => setSelectedTableId(t.table_id)}
+                  >
                     <div className="when">{fmtTime(t.vacant_since)}</div>
                     <div>
                       <div className="title">{t.label}</div>
-                      <div className="meta">{t.notes || "Inferred"}</div>
+                      <div className="meta">{t.notes || "Check this table"}</div>
                     </div>
-                    <span className="badge inferred">inferred</span>
+                    <span className="badge inferred">attention</span>
                   </div>
                 ))
               )}
@@ -253,17 +288,24 @@ export default function App() {
           </section>
 
           <section className="panel">
-            <h2>Live events</h2>
+            <h2>Live activity</h2>
             <div className="list">
               {events.length === 0 ? (
-                <div className="muted">Waiting for detections…</div>
+                <div className="muted">Waiting for movement…</div>
               ) : (
-                events.slice(0, 12).map((e, idx) => (
-                  <div className="list-item" key={`${e.id ?? idx}-${e.timestamp}`}>
+                events.slice(0, 10).map((e, idx) => (
+                  <div
+                    className="list-item"
+                    key={`${e.id ?? idx}-${e.timestamp}`}
+                    style={{ cursor: e.table_id ? "pointer" : undefined }}
+                    onClick={() => {
+                      if (e.table_id) setSelectedTableId(e.table_id);
+                    }}
+                  >
                     <div className="when">{fmtTime(e.timestamp)}</div>
                     <div>
                       <div className="title">
-                        {e.event_type}
+                        {e.event_type.replaceAll("_", " ")}
                         {e.table_id ? ` · ${e.table_id}` : ""}
                       </div>
                     </div>
@@ -276,13 +318,29 @@ export default function App() {
 
           <section className="panel">
             <h2>Occupancy by hour</h2>
-            <div className="chart-wrap chart-wrap-sm">
+            <div className="chart-wrap">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={hourly}>
-                  <CartesianGrid stroke="#d5dee8" vertical={false} />
-                  <XAxis dataKey="hour" tickFormatter={(h) => `${h}`} />
-                  <YAxis unit="%" width={36} />
+                  <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
+                  <XAxis
+                    dataKey="hour"
+                    tick={{ fill: "#7f9086", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    unit="%"
+                    width={32}
+                    tick={{ fill: "#7f9086", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
                   <Tooltip
+                    contentStyle={{
+                      background: "#1b2621",
+                      border: "1px solid rgba(255,255,255,0.12)",
+                      borderRadius: 10,
+                    }}
                     formatter={(v) => [
                       `${Number(v).toFixed(1)}%`,
                       "Avg occupancy",
@@ -290,8 +348,8 @@ export default function App() {
                   />
                   <Bar
                     dataKey="avg_occupancy_pct"
-                    fill="#0f4c5c"
-                    radius={[3, 3, 0, 0]}
+                    fill="#d4a35c"
+                    radius={[4, 4, 0, 0]}
                   />
                 </BarChart>
               </ResponsiveContainer>
@@ -302,9 +360,9 @@ export default function App() {
             <h2>Alerts</h2>
             <div className="list">
               {alerts.length === 0 ? (
-                <div className="muted">No alerts.</div>
+                <div className="muted">No alerts</div>
               ) : (
-                alerts.slice(0, 8).map((a: AlertItem) => (
+                alerts.slice(0, 6).map((a: AlertItem) => (
                   <div className="list-item" key={a.id}>
                     <div className="when">{fmtTime(a.timestamp)}</div>
                     <div>
@@ -320,25 +378,35 @@ export default function App() {
           <section className="panel">
             <h2>Turnover</h2>
             <div className="list">
-              {turnover.map((t: TurnoverStat) => (
-                <div className="list-item" key={t.table_id}>
-                  <div className="when">{t.turnovers}×</div>
-                  <div>
-                    <div className="title">{t.label}</div>
-                    <div className="meta">avg {fmtSeconds(t.avg_dwell_seconds)}</div>
+              {turnover.length === 0 ? (
+                <div className="muted">No turnover yet</div>
+              ) : (
+                turnover.map((t: TurnoverStat) => (
+                  <div
+                    className="list-item"
+                    key={t.table_id}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => setSelectedTableId(t.table_id)}
+                  >
+                    <div className="when">{t.turnovers}×</div>
+                    <div>
+                      <div className="title">{t.label}</div>
+                      <div className="meta">
+                        avg {fmtSeconds(t.avg_dwell_seconds)}
+                      </div>
+                    </div>
+                    <span className="badge observed">observed</span>
                   </div>
-                  <span className="badge observed">observed</span>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </section>
         </aside>
       </div>
 
       <p className="footer-note">
-        Privacy: anonymous temporary track IDs · no face recognition · calibrate
-        table zones in <code>configs/tables_webcam.yaml</code> to match your
-        camera view.
+        Privacy-first: temporary anonymous IDs only. Table zones are calibrated
+        in <code>configs/tables_webcam.yaml</code> to match your camera view.
       </p>
     </div>
   );

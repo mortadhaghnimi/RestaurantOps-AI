@@ -45,7 +45,7 @@ Raw video stays on the edge by default (`STORE_RAW_VIDEO=false`).
 | YOLOX / other Apache-2.0 detectors | Permissive license | More integration work |
 | ONNX Runtime | Portable CPU/GPU, smaller deploy deps | Export + validation step |
 
-**Decision:** Ship YOLOv8n for the portfolio MVP with an explicit license caveat; keep detector behind `PersonDetector` so weights can be swapped.
+**Decision:** Ship YOLOv8n for the portfolio MVP with an explicit license caveat; keep detector behind `PersonDetector` so weights can be swapped. See root `LICENSE` + `NOTICE` for Apache-2.0 / AGPL-3.0 attribution and source-availability expectations.
 
 ## VRAM strategy (RTX 3050 Ti 4 GB)
 

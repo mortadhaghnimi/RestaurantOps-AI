@@ -25,6 +25,16 @@ async def lifespan(app: FastAPI):
         level=getattr(logging, settings.log_level.upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    # Fail closed before serving traffic when production secrets are missing/weak.
+    from restaurantops.security.credentials import assert_production_credentials
+
+    assert_production_credentials(
+        app_env=settings.app_env,
+        api_key=settings.api_key,
+        jwt_secret=settings.jwt_secret,
+        manager_auth_enabled=settings.manager_auth_enabled,
+        manager_password=settings.manager_password,
+    )
     init_db()
     setup_metrics()
     # Auto-start real webcam (or synthetic) for the live dashboard

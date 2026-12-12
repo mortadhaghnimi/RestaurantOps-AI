@@ -13,7 +13,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
-from restaurantops.api.auth import create_access_token, require_auth, verify_password
+from restaurantops.api.auth import (
+    create_access_token,
+    manager_login_allowed,
+    require_auth,
+    verify_password,
+)
 from restaurantops.api.runtime import runtime
 from restaurantops.api.schemas import (
     AlertOut,
@@ -50,6 +55,11 @@ class IngestRequest(BaseModel):
 
 @router.post("/auth/login", response_model=TokenResponse)
 def login(body: LoginRequest) -> TokenResponse:
+    if not manager_login_allowed():
+        raise HTTPException(
+            status_code=403,
+            detail="Manager password login is disabled for this deployment",
+        )
     if not verify_password(body.password, body.username):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     return TokenResponse(access_token=create_access_token(body.username))

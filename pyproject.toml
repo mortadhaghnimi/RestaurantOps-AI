@@ -11,6 +11,7 @@ requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 authors = [{ name = "RestaurantOps Contributors" }]
 keywords = ["computer-vision", "mlops", "restaurant", "yolo", "fastapi"]
+# Optional Ultralytics YOLO dependency is AGPL-3.0 — see NOTICE / LICENSE.
 dependencies = [
   "fastapi>=0.115.0",
   "uvicorn[standard]>=0.32.0",

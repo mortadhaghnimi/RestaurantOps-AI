@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from restaurantops.config import load_yaml_config, project_root
+from restaurantops.config import project_root
 from restaurantops.cv.detector import PersonDetector
 from restaurantops.cv.device import hardware_fingerprint
 from restaurantops.cv.pipeline import InferencePipeline

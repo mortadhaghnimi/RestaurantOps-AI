@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 480
     manager_username: str = "manager"
     manager_password: str = "changeme"
+    # When false, /auth/login is disabled (API-key-only). Recommended for cloud ingest API.
+    manager_auth_enabled: bool = True
 
     database_url: str = "sqlite:///./data/restaurantops.db"
 

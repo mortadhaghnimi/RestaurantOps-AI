@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Iterator
@@ -65,12 +66,36 @@ class OpenCVVideoSource(VideoSource):
         self._open()
 
     def _open(self) -> None:
-        self._cap = cv2.VideoCapture(self.source)
-        if not self._cap.isOpened():
+        # Windows MSMF often fails with -1072875772 when another app holds the cam
+        # or after a hard reconnect. Prefer DirectShow for numeric webcam indexes.
+        self._cap = self._open_capture(self.source)
+        if self._cap is None or not self._cap.isOpened():
             self._last_error = f"Failed to open video source: {self.source}"
             raise RuntimeError(self._last_error)
+        # Lower buffering so a stuck grab does not freeze the dashboard feed.
+        try:
+            self._cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        except Exception:  # noqa: BLE001
+            pass
         self._opened = True
         self._last_error = None
+
+    @staticmethod
+    def _open_capture(source: str | int) -> cv2.VideoCapture | None:
+        is_index = isinstance(source, int) or (isinstance(source, str) and str(source).isdigit())
+        if is_index and sys.platform == "win32":
+            idx = int(source)
+            for backend, name in (
+                (cv2.CAP_DSHOW, "DSHOW"),
+                (cv2.CAP_MSMF, "MSMF"),
+            ):
+                cap = cv2.VideoCapture(idx, backend)
+                if cap.isOpened():
+                    logger.info("Opened webcam index=%s via %s", idx, name)
+                    return cap
+                cap.release()
+            return cv2.VideoCapture(idx)
+        return cv2.VideoCapture(source)
 
     def frames(self) -> Iterator[FramePacket]:
         assert self._cap is not None

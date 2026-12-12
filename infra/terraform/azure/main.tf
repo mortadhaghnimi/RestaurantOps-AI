@@ -41,6 +41,13 @@ variable "api_image" {
   description = "Replace with your ACR/GHCR image after first push"
 }
 
+variable "jwt_secret" {
+  description = "JWT signing secret (min 32 chars). Required for production boot."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "api_key" {
   type      = string
   sensitive = true
@@ -99,6 +106,10 @@ resource "azurerm_container_app" "api" {
         value = "production"
       }
       env {
+        name  = "MANAGER_AUTH_ENABLED"
+        value = "false"
+      }
+      env {
         name  = "DEFAULT_VIDEO_SOURCE"
         value = "none"
       }
@@ -118,12 +129,21 @@ resource "azurerm_container_app" "api" {
         name        = "API_KEY"
         secret_name = "api-key"
       }
+      env {
+        name        = "JWT_SECRET"
+        secret_name = "jwt-secret"
+      }
     }
   }
 
   secret {
     name  = "api-key"
     value = var.api_key
+  }
+
+  secret {
+    name  = "jwt-secret"
+    value = var.jwt_secret != "" ? var.jwt_secret : var.api_key
   }
 
   ingress {

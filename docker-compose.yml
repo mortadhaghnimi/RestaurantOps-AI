@@ -6,7 +6,9 @@ services:
     ports:
       - "8000:8000"
     environment:
-      APP_ENV: production
+      # Local Compose uses development so placeholder secrets remain valid.
+      # Production/cloud must set APP_ENV=production with strong secret refs.
+      APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: postgresql+psycopg://resto:resto@db:5432/restaurantops
       SYNTHETIC_DEMO: "true"
       DEFAULT_VIDEO_SOURCE: synthetic
@@ -14,6 +16,7 @@ services:
       INFERENCE_DEVICE: cpu
       API_KEY: ${API_KEY:-dev-api-key-change-me}
       JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-change-me}
+      MANAGER_AUTH_ENABLED: ${MANAGER_AUTH_ENABLED:-true}
       MLFLOW_TRACKING_URI: http://mlflow:5000
       PROMETHEUS_ENABLED: "true"
     volumes:

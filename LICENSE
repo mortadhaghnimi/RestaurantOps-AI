@@ -17,7 +17,16 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ---------------------------------------------------------------------------
-Third-party note: Ultralytics YOLO weights/code used optionally for detection
-are licensed under AGPL-3.0 and are not relicensed by this Apache-2.0 project.
-See docs/architecture.md.
+Licensing summary for public / portfolio distribution
 ---------------------------------------------------------------------------
+
+- RestaurantOps application code: Apache License 2.0 (this file).
+- Optional Ultralytics YOLO detector + weights: AGPL-3.0 (separate).
+  Not relicensed by this project. See NOTICE for attribution and
+  source-availability expectations when YOLO is used.
+
+Commercial redistribution that includes Ultralytics YOLO typically requires
+an Ultralytics Enterprise license or a permissive detector replacement.
+The detector is isolated behind ``PersonDetector`` so weights can be swapped
+without rewriting the event/ops pipeline. Existing benchmarks remain valid
+historical evidence for the YOLOv8n configuration that produced them.

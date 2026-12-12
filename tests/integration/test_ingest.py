@@ -17,8 +17,9 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_path.as_posix()}")
     monkeypatch.setenv("SYNTHETIC_DEMO", "false")
     monkeypatch.setenv("APP_ENV", "production")
-    monkeypatch.setenv("API_KEY", "test-ingest-key")
-    monkeypatch.setenv("JWT_SECRET", "test-jwt-secret")
+    monkeypatch.setenv("API_KEY", "test-ingest-key-ok!")
+    monkeypatch.setenv("JWT_SECRET", "test-jwt-secret-value-32chars-min!!")
+    monkeypatch.setenv("MANAGER_AUTH_ENABLED", "false")
 
     import restaurantops.config as config_mod
     import restaurantops.db.session as session_mod
@@ -71,7 +72,7 @@ def test_ingest_with_api_key(client: TestClient) -> None:
     }
     r = client.post(
         "/api/v1/ingest/events",
-        headers={"X-API-Key": "test-ingest-key"},
+        headers={"X-API-Key": "test-ingest-key-ok!"},
         json=payload,
     )
     assert r.status_code == 200

@@ -10,18 +10,12 @@ data:
   INFERENCE_DEVICE: "cpu"
   CORS_ORIGINS: "*"
   PROMETHEUS_ENABLED: "true"
+  MANAGER_AUTH_ENABLED: "false"
 ---
-apiVersion: v1
-kind: Secret
-metadata:
-  name: resto-api-secrets
-  namespace: restaurantops
-type: Opaque
-stringData:
-  API_KEY: "dev-api-key-change-me"
-  JWT_SECRET: "dev-jwt-secret-change-me"
-  DATABASE_URL: "sqlite:////data/restaurantops.db"
----
+# Secrets are NOT committed. Create them before applying the Deployment:
+#   powershell -File infra/k8s/create-secrets.ps1
+# or:
+#   bash infra/k8s/create-secrets.sh
 apiVersion: apps/v1
 kind: Deployment
 metadata:

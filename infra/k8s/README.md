@@ -17,11 +17,16 @@ docker build -f Dockerfile.slim -t restaurantops-api:slim .
 .\tools\kind.exe create cluster --name restaurantops
 .\tools\kind.exe load docker-image restaurantops-api:slim --name restaurantops
 kubectl apply -f infra/k8s/namespace.yaml
+# Create secrets first (values are generated locally and never committed)
+powershell -File infra/k8s/create-secrets.ps1
+# or: bash infra/k8s/create-secrets.sh
 kubectl apply -f infra/k8s/api-deployment.yaml
 kubectl -n restaurantops rollout status deploy/resto-api
 kubectl -n restaurantops port-forward svc/resto-api 18080:80
 # smoke: http://127.0.0.1:18080/api/v1/health
 ```
+
+Production ConfigMap sets `MANAGER_AUTH_ENABLED=false` (API-key auth only). Provide a strong `API_KEY` and `JWT_SECRET` via `create-secrets.ps1` / `.sh`.
 
 ## Scale / recover / rollback
 

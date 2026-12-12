@@ -58,6 +58,7 @@ def _cpu_ram() -> dict:
 def _api_latency(n: int = 20) -> dict | None:
     try:
         from fastapi.testclient import TestClient
+
         from restaurantops.api.main import create_app
         from restaurantops.config.settings import get_settings
 
@@ -65,7 +66,6 @@ def _api_latency(n: int = 20) -> dict | None:
         os.environ["SYNTHETIC_DEMO"] = "false"
         os.environ["DEFAULT_VIDEO_SOURCE"] = "none"
         # Avoid auto-start webcam during bench
-        import restaurantops.api.main as main_mod
 
         app = create_app()
         # Override lifespan auto-start by not using lifespan context heavily

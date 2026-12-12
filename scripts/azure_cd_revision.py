@@ -256,7 +256,7 @@ def verify_intended_revision(
     expected_name = None
     if expected_suffix:
         name = app_name or str(
-            (app_payload.get("name") or (app_payload.get("properties") or {}).get("name") or "")
+            app_payload.get("name") or (app_payload.get("properties") or {}).get("name") or ""
         )
         if not name:
             # Fall back from nested ARM id if present.
