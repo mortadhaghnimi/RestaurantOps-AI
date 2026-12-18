@@ -38,7 +38,6 @@ jobs:
           AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
           AZURE_CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP }}
-          AZURE_ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
           AZURE_APP_FQDN: ${{ vars.AZURE_APP_FQDN }}
           SMOKE_API_KEY: ${{ secrets.SMOKE_API_KEY }}
         shell: bash
@@ -61,7 +60,7 @@ jobs:
           fi
           missing=0
           for name in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID \
-                      AZURE_RESOURCE_GROUP AZURE_CONTAINER_APP AZURE_ACR_NAME \
+                      AZURE_RESOURCE_GROUP AZURE_CONTAINER_APP \
                       AZURE_APP_FQDN SMOKE_API_KEY; do
             eval "val=\${$name}"
             if [ -z "${val}" ]; then
@@ -100,7 +99,7 @@ jobs:
             --benchmark benchmarks/results/local3050_fp32_pytorch_fp32_20261211_213156.json
 
   deploy:
-    name: Build slim image → ACR → Container Apps
+    name: Build slim image → GHCR → Container Apps
     needs: [gate, evaluate]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -108,6 +107,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      packages: write
     outputs:
       fqdn: ${{ steps.meta.outputs.fqdn }}
       previous_image: ${{ steps.meta.outputs.previous_image }}
@@ -133,7 +133,6 @@ jobs:
           IMAGE_TAG_INPUT: ${{ inputs.image_tag }}
           AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
           AZURE_CONTAINER_APP: ${{ vars.AZURE_CONTAINER_APP }}
-          AZURE_ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
           AZURE_APP_FQDN: ${{ vars.AZURE_APP_FQDN }}
           GITHUB_SHA: ${{ github.sha }}
           RUN_ID: ${{ github.run_id }}
@@ -145,7 +144,7 @@ jobs:
           if [ -z "${BASE}" ]; then
             BASE="${GITHUB_SHA}"
           fi
-          # Unique per workflow run + re-run attempt so retries never overwrite ACR tags.
+          # Unique per workflow run + re-run attempt so retries never overwrite GHCR tags.
           TAG="${BASE}-r${RUN_ID}-a${RUN_ATTEMPT}"
           if ! printf '%s' "${TAG}" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'; then
             echo "Composed image tag invalid or too long: ${TAG}"
@@ -155,8 +154,8 @@ jobs:
           REV_SUFFIX="$(python3 scripts/azure_cd_revision.py suffix --run-id "${RUN_ID}" --attempt "${RUN_ATTEMPT}" --kind d)"
           RB_SUFFIX="$(python3 scripts/azure_cd_revision.py suffix --run-id "${RUN_ID}" --attempt "${RUN_ATTEMPT}" --kind b)"
           EXPECTED_REV="$(python3 scripts/azure_cd_revision.py name --app "${AZURE_CONTAINER_APP}" --suffix "${REV_SUFFIX}")"
-          LOGIN_SERVER="$(az acr show -n "${AZURE_ACR_NAME}" -g "${AZURE_RESOURCE_GROUP}" --query loginServer -o tsv)"
-          NEW_IMAGE="${LOGIN_SERVER}/restaurantops-api:${TAG}"
+          LOGIN_SERVER="ghcr.io"
+          NEW_IMAGE="${LOGIN_SERVER}/mortadhaghnimi/restaurantops-ai:${TAG}"
           PREV_IMAGE="$(az containerapp show \
             -n "${AZURE_CONTAINER_APP}" \
             -g "${AZURE_RESOURCE_GROUP}" \
@@ -194,65 +193,40 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker build -f Dockerfile.slim -t "${NEW_IMAGE}" .
+          docker build --label "org.opencontainers.image.source=https://github.com/mortadhaghnimi/RestaurantOps-AI" -f Dockerfile.slim -t "${NEW_IMAGE}" .
           LOCAL_ID="$(docker image inspect "${NEW_IMAGE}" --format '{{.Id}}')"
           echo "local_id=${LOCAL_ID}" >> "${GITHUB_OUTPUT}"
           echo "Built ${NEW_IMAGE} id=${LOCAL_ID}"
 
-      - name: Enforce unique ACR tag (fail-closed)
-        id: tagguard
+      - name: Log in to GHCR
         env:
-          AZURE_ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          LOCAL_ID: ${{ steps.build.outputs.local_id }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          TAGS_FILE="$(mktemp)"
-          ERR_FILE="$(mktemp)"
-          cleanup() { rm -f "${TAGS_FILE}" "${ERR_FILE}"; }
-          trap cleanup EXIT
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u mortadhaghnimi --password-stdin
 
-          set +e
-          az acr repository show-tags \
-            -n "${AZURE_ACR_NAME}" \
-            --repository restaurantops-api \
-            -o tsv >"${TAGS_FILE}" 2>"${ERR_FILE}"
-          rc=$?
-          set -e
-
-          if [ "${rc}" -ne 0 ]; then
-            # Only an explicitly missing repository means the tag cannot exist yet.
-            if grep -Eqi \
-              'repository .+ not found|NAME_UNKNOWN|was not found|could not be found|RepositoryNotFound|not found in the registry' \
-              "${ERR_FILE}"; then
-              echo "ACR repository restaurantops-api not found; tag ${TAG} is free"
-              exit 0
-            fi
-            echo "ACR tag listing failed (fail-closed; refusing push). exit=${rc}"
-            head -c 2000 "${ERR_FILE}" || true
-            echo
-            exit 1
-          fi
-
-          if grep -Fxq -- "${TAG}" "${TAGS_FILE}"; then
-            echo "Tag ${TAG} already exists in ACR. Refusing overwrite. local_id=${LOCAL_ID}"
-            echo "Re-run the workflow (unique -r/-a suffix) or choose a different image_tag base."
-            exit 1
-          fi
-
-          echo "Tag ${TAG} is free in ACR"
-
-
-      - name: Push image to ACR
-        id: push
+      - name: Enforce unique GHCR tag
         env:
-          AZURE_ACR_NAME: ${{ vars.AZURE_ACR_NAME }}
           NEW_IMAGE: ${{ steps.meta.outputs.new_image }}
         shell: bash
         run: |
           set -euo pipefail
-          az acr login -n "${AZURE_ACR_NAME}"
+          ERR_FILE="$(mktemp)"
+          trap 'rm -f "${ERR_FILE}"' EXIT
+          if docker manifest inspect "${NEW_IMAGE}" >/dev/null 2>"${ERR_FILE}"; then
+            echo "Image already exists; refusing overwrite"
+            exit 1
+          fi
+          if ! grep -Eqi 'manifest unknown|no such manifest|not found' "${ERR_FILE}"; then
+            echo "Unable to verify tag availability; refusing push"
+            exit 1
+          fi
+
+      - name: Push image to GHCR
+        id: push
+        env:
+          NEW_IMAGE: ${{ steps.meta.outputs.new_image }}
+        shell: bash
+        run: |
+          set -euo pipefail
           docker push "${NEW_IMAGE}"
           echo "Pushed ${NEW_IMAGE}"
 
