@@ -1,0 +1,23 @@
+name: Publish RestaurantOps to GHCR
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/mortadhaghnimi/restaurantops-api:8be8c4138051e96db5bf79213984d07d41e4332f-secure
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8be8c4138051e96db5bf79213984d07d41e4332f
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and publish
+        run: |
+          docker build -f Dockerfile.slim -t "$IMAGE" .
+          docker push "$IMAGE"
