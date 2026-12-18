@@ -193,7 +193,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker build --label "org.opencontainers.image.source=https://github.com/mortadhaghnimi/RestaurantOps-AI" -f Dockerfile.slim -t "${NEW_IMAGE}" .
+          docker buildx build --load --platform linux/amd64 --provenance=false --sbom=false --label "org.opencontainers.image.source=https://github.com/mortadhaghnimi/RestaurantOps-AI" -f Dockerfile.slim -t "${NEW_IMAGE}" .
           LOCAL_ID="$(docker image inspect "${NEW_IMAGE}" --format '{{.Id}}')"
           echo "local_id=${LOCAL_ID}" >> "${GITHUB_OUTPUT}"
           echo "Built ${NEW_IMAGE} id=${LOCAL_ID}"
