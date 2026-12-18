@@ -8,7 +8,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     env:
-      IMAGE: ghcr.io/mortadhaghnimi/restaurantops-ai:8be8c4138051e96db5bf79213984d07d41e4332f-secure
+      IMAGE: ghcr.io/mortadhaghnimi/restaurantops-ai:secure-8be8c413
     steps:
       - uses: actions/checkout@v4
         with:
@@ -16,8 +16,7 @@ jobs:
       - name: Log in to GHCR
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u mortadhaghnimi --password-stdin
       - name: Build and publish
         run: |
-          docker build -f Dockerfile.slim --label "org.opencontainers.image.source=https://github.com/mortadhaghnimi/RestaurantOps-AI" -t "$IMAGE" .
-          docker push "$IMAGE"
+          docker buildx build --platform linux/amd64 --provenance=false --sbom=false -f Dockerfile.slim --label "org.opencontainers.image.source=https://github.com/mortadhaghnimi/RestaurantOps-AI" --push -t "$IMAGE" .
